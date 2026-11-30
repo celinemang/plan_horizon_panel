@@ -206,17 +206,17 @@
   // Does not touch the prediction, the robot or the checkpoint. Logged in the study log only (help_open, help_topic).
   // Text marks: **bold**, *italic*. Blocks: { p: text } | { ul: [..] } | { ol: [..] } | { note: text }.
   var HELP_CP = {
-    1: [{ ul: ['Enter **all the actions** the robot will perform from now **until it finishes** its task.',
-               'Put them **in the order** you think they will happen.',
+    1: [{ ul: ['Enter **all the actions you think the robot will perform** from this point **until it finishes its task**.',
+               'Enter them **in the order** you think they will happen.',
                'Include your best guesses, *even if you are unsure*.'] }],
     2: [{ p: 'The robot has completed some actions since your previous prediction.' },
         { ul: ['Your prediction starts **empty**. Press **Restore Previous Prediction** to bring back what you submitted last time.',
-               'Update your prediction so it contains **all the remaining actions** until the robot finishes.',
+               'Update your prediction so it contains **all the actions you think the robot will perform from this point** until it finishes its task.',
                '**Remove** actions that are already done, **add** new ones, and **rearrange** them.',
                'Include your best guesses, *even if you are unsure*.'] }],
     3: [{ p: 'You have now observed more of the robot’s behavior.' },
         { ul: ['Your prediction starts **empty**. Press **Restore Previous Prediction** to bring back what you submitted last time.',
-               '**Last update:** enter all the remaining actions until the robot finishes.',
+               '**Last update:** enter **all the actions you think the robot will perform from this point** until it finishes its task.',
                'Include your best guesses, *even if you are unsure*.'] }]
   };
   function helpSections() {
@@ -345,9 +345,10 @@
     var base = CP_INSTRUCTIONS[index];
     if (!base) { if (then) then(); return; }
     var ins = { index: index, title: base.title, short: base.short, text: base.text + (assignedDrones() > 0 ? DRONE_SCOPE : '') };
+    ins.blocks = HELP_CP[index] ? HELP_CP[index].concat(assignedDrones() > 0 ? [{ note: 'Your predictions are **not limited** to the locations indicated by the drones.' }] : []) : null;
     cpInstruction = ins;
     var shownAt = performance.now();
-    practiceMessage(ins.text, { title: ins.title, ok: 'Got it', status: ins.short, then: function () {
+    practiceMessage(ins.text, { blocks: ins.blocks, title: ins.title, ok: 'Got it', status: ins.short, then: function () {
       if (metrics) metrics.instruction_modal_ms = Math.round(performance.now() - shownAt);
       if (then) then();
     } });
@@ -356,7 +357,7 @@
     if (!cpInstruction || practiceMsgOpen || !metrics || submitted) return;
     if (metrics) metrics.instruction_reopen_count = (metrics.instruction_reopen_count || 0) + 1;
     if (studyLog) studyLog.record('instruction_reopen', { checkpoint_id: metrics.checkpoint_id });
-    practiceMessage(cpInstruction.text, { title: cpInstruction.title, ok: 'Got it', status: cpInstruction.short });
+    practiceMessage(cpInstruction.text, { blocks: cpInstruction.blocks, title: cpInstruction.title, ok: 'Got it', status: cpInstruction.short });
   }
   // Role + task text shown before the main experiment (and at the start of the practice)
   // "Your Task": the tutorial never mentions coffee; the experiment never states the robot's goal (participants infer the plan)
@@ -365,6 +366,27 @@
   var ROLE_TEXT = EXPERIMENT_TASK;
   var DRONE_TEXT = 'Drones show locations the robot plans to visit.\n\nEach drone represents one future location visit, not a specific action and not the order of actions. Drones heading to the same place merge into one marker labeled \u00d7N when they arrive.\n\nThe drones may show only part of the robot\u2019s remaining plan. Do not limit your prediction to the number of drones: include every action you think the robot will perform.';
   var NO_DRONE_TEXT = 'Observe the robot and the room, and make your best prediction using the information available. There are no additional indicators in your condition.';
+  // Same content as the texts above, laid out for reading (bold key words, bullets, a note). The plain texts stay for the status bar.
+  var TUTORIAL_TASK_BLOCKS = [
+    { p: '**Your task:** practice predicting the robot\u2019s upcoming actions.' },
+    { ul: ['Use the **Action Builder** to enter your predictions and get to know the interface.',
+           'You are **not controlling the robot**. It follows its own plan; your predictions do *not* change what it does.'] }];
+  var EXPERIMENT_TASK_BLOCKS = [
+    { p: '**Your task:** predict what the robot will do.' },
+    { ul: ['*Observe* the kitchen and the robot\u2019s behavior.',
+           'Enter **all the remaining actions** you think the robot will perform, **in order**.',
+           'You are **not controlling the robot**. It follows its own predetermined plan; your predictions do *not* change it.',
+           'The robot **pauses at three checkpoints**. At each one, enter your prediction in the Action Builder. You can revise it at later checkpoints.'] },
+    { note: 'The \u25b6 button under the kitchen only *replays* what the robot already did.' }];
+  var DRONE_BLOCKS = [
+    { p: 'Drones show **locations** the robot plans to visit.' },
+    { ul: ['Each drone represents **one future location visit**: *not* a specific action and *not* the order of actions.',
+           'Drones heading to the same place merge into **one marker labeled \u00d7N** when they arrive.',
+           'The drones may show **only part of the robot\u2019s remaining plan**.'] },
+    { note: 'Do not limit your prediction to the number of drones: include **every** action you think the robot will perform.' }];
+  var NO_DRONE_BLOCKS = [
+    { ul: ['Observe the robot and the room, and make your **best prediction** using the information available.',
+           'There are **no additional indicators** in your condition.'] }];
   function assignedDrones() { return Math.max(0, Number(new URLSearchParams(location.search).get('drones') || 0) || 0); }
 
   // ---------- Practice drones: same rule as the main study (one drone per upcoming Move-to visit, the next N visits;
@@ -377,7 +399,8 @@
     // standardized across drone conditions 1-7: always the practice's 3 visits (0 drones: none)
     if (!assignedDrones()) { layer.hidden = true; layer.textContent = ''; return; }
     layer.hidden = false;
-    var upcoming = PRACTICE_VISITS.slice(practiceVisitsDone), counts = {}, order = [];
+    // only the current practice's visits: practice 1 = plant + brown table (2 drones), practice 2 = lamp (1 drone)
+    var upcoming = PRACTICE_VISITS.slice(practiceVisitsDone, practiceCP === 1 ? 2 : 3), counts = {}, order = [];
     upcoming.forEach(function (id) { if (!counts[id]) order.push(id); counts[id] = (counts[id] || 0) + 1; });
     Array.prototype.slice.call(layer.children).forEach(function (d) { if (order.indexOf(d.dataset.place) === -1) d.remove(); });
     order.forEach(function (id, k) {
@@ -433,6 +456,7 @@
     if (practiceCP === 1) {
       renderDone(PRACTICE_DONE_1);
       practiceCP = 2;
+      renderPracticeDrones();   // practice 2: one drone takes off for the lamp
       activeSlot = null;
       trial.checkpoint_id = 'practice2';
       var previousPractice = JSON.parse(JSON.stringify(slots));
@@ -600,7 +624,9 @@
       }
     }
     if (slots.length > goals.length) return remove(goals.length, 'Not needed. Click \u00d7 to delete it');
-    if (!practiceSkills.move) return { el: guideRow(0).querySelector('.move-down'), text: 'Try changing the order with this arrow, then put the cards back in the order you intend.' };
+    if (!practiceSkills.move) return { el: guideRow(0).querySelector('.move-down'),
+      text: 'Tip: change the order of cards with the \u2191 \u2193 arrows, or drag a card by its handle. Click OK to continue.',
+      ok: function () { practiceSkills.move = true; if (studyLog) studyLog.record('practice_reorder_tip_ok', {}); } };
     if (!practiceSkills.delete) return { el: document.querySelector('#verb-bar .verb-chip[data-verb="grab"]'), text: 'Try removing an action: add an extra Grab card, then remove it with ×.' };
     return { el: $('submit-btn'), text: 'Click Submit' };
   }
@@ -737,10 +763,10 @@
     // welcome popup -> tour of the four areas -> the task -> practice 1 with the pointer
     setLocked(true);
     var drones = assignedDrones();
-    practiceMessage(TUTORIAL_TASK, { title: 'Your Task (practice)', flow: true, ok: 'Next' });
-    if (drones) practiceMessage(DRONE_TEXT + '\n\nExample: 3 drones are the robot\u2019s next 3 visits. Two drones fly to the same table and become one marker \u00d72. The robot may visit more places after these.',
-      { title: 'Drones', ok: 'Next', demo: true });
-    else practiceMessage(NO_DRONE_TEXT, { title: 'Your condition', ok: 'Next' });
+    practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next' });
+    if (drones) practiceMessage(DRONE_TEXT, { title: 'Drones', ok: 'Next', demo: true, blocks: DRONE_BLOCKS.concat([
+      { p: '*Example above:* 3 drones are the robot\u2019s next 3 visits. Two fly to the same table and become one marker \u00d72.' }]) });
+    else practiceMessage(NO_DRONE_TEXT, { blocks: NO_DRONE_BLOCKS, title: 'Your condition', ok: 'Next' });
     practiceMessage('First, a guided practice: the robot will move the plant to the brown table. Yellow tips show you each step. Then you will practice once on your own.', {
       blocks: [
         { kv: [['Robot\u2019s goal', 'Move the **plant** to the **brown table**.'], ['Your job', 'Predict the robot\u2019s actions, with **yellow tips** to guide you.']] },
@@ -759,7 +785,7 @@
           blocks: [
             { kv: [['Robot\u2019s goal', 'Move the **plant** to the **brown table**.'], ['Your job', 'Predict the robot\u2019s actions, step by step.']] },
             { ol: ['Follow the **yellow tips** to add actions and choose their objects.',
-                   'Try **moving** a card and **removing** a card.',
+                   'Learn how to **reorder** cards, and try **removing** a card.',
                    'Press **Submit**, then **watch** what the robot does.'] }
           ], title: 'Practice 1 \u2014 Guided', ok: 'Start' });
       }, 'Read the yellow tips and click Next.');
@@ -1204,9 +1230,9 @@
         render();
       };
       if (d.index === 1) {
-        practiceMessage(EXPERIMENT_TASK, { title: 'Your Task', flow: true, ok: 'Next' });
+        practiceMessage(EXPERIMENT_TASK, { blocks: EXPERIMENT_TASK_BLOCKS, title: 'Your Task', flow: true, ok: 'Next' });
         practiceMessage(unity.drone_count > 0 ? DRONE_TEXT : NO_DRONE_TEXT,
-          { title: unity.drone_count > 0 ? 'Drones' : 'No drones in your condition', ok: 'Next', then: function () {
+          { blocks: unity.drone_count > 0 ? DRONE_BLOCKS : NO_DRONE_BLOCKS, title: unity.drone_count > 0 ? 'Drones' : 'No drones in your condition', ok: 'Next', then: function () {
             showCheckpointInstruction(1, startEditing);
           } });
       } else showCheckpointInstruction(d.index, startEditing);
@@ -1339,7 +1365,9 @@
     sendToParent({ type: 'run_complete', trial_id: unity.pid, run_log: d.run_log });
     setLocked(true);
     setStatus(d.run_log && d.run_log.run_status === 'aborted'
-      ? 'The run was stopped. You can continue.' : 'The robot has finished. You can continue by clicking Next page below.');
+      ? 'The run was stopped. You can continue.'
+      : 'The study has finished. Please scroll down and click Next to continue.');
+    delete $('status-bar').dataset.checkpoint;   // no "Click to see the full instructions" after the end
   }
 
   function onUnityError(message) {
