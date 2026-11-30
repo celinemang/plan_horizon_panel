@@ -531,7 +531,7 @@
       return slots[i].verb === g.verb && verbsById[g.verb].params.every(function (p, k) { return slots[i].params[p.name] === g.args[k]; });
     });
   }
-  var guideEl = null, guideOn = null, guideTour = [], guideTourAt = 0, guideTourDone = null, guideTourLock = true;
+  var guideOk = null, guideEl = null, guideOn = null, guideTour = [], guideTourAt = 0, guideTourDone = null, guideTourLock = true;
   function tourEl(t) { return typeof t.el === 'function' ? t.el() : t.el; }
   // A tour shows one explanation at a time with Back / Next. lock: the plan is locked meanwhile (default true).
   function startGuideTour(items, done, status, lock) {
@@ -576,6 +576,14 @@
     if (!editable()) return null;
     var goals = PRACTICE_GOALS[practiceCP] || [], i, t = currentTarget();
     var remove = function (idx, text) { var r = guideRow(idx); return { el: r && r.querySelector('.step-remove'), text: text }; };
+    // The right cards, only in another order (e.g. right after the "change the order" exercise): no delete hint. One OK puts
+    // them back in the robot's order, so nothing has to be built again.
+    var sorted = practiceOrderFix(goals);
+    if (sorted) {
+      // pointed at the last card, so the bubble sits under the list and never covers the arrows (moving back by hand still works)
+      return { el: guideRow(slots.length - 1), text: 'The order changed. Click OK to put the cards back in the robot\u2019s order.',
+        ok: function () { slots = sorted; render(); if (studyLog) studyLog.record('practice_order_restored', { cards: buildResponse() }); } };
+    }
     for (i = 0; i < goals.length; i++) {
       var g = goals[i];
       if (i >= slots.length) return { el: document.querySelector('#verb-bar .verb-chip[data-verb="' + g.verb + '"]'), text: 'Click ' + verbsById[g.verb].label };
@@ -595,6 +603,26 @@
     if (!practiceSkills.move) return { el: guideRow(0).querySelector('.move-down'), text: 'Try changing the order with this arrow, then put the cards back in the order you intend.' };
     if (!practiceSkills.delete) return { el: document.querySelector('#verb-bar .verb-chip[data-verb="grab"]'), text: 'Try removing an action: add an extra Grab card, then remove it with ×.' };
     return { el: $('submit-btn'), text: 'Click Submit' };
+  }
+  // Every card is a (complete) goal step, each used once, but not in the goal order -> the cards in goal order; else null.
+  function practiceOrderFix(goals) {
+    if (!slots.length) return null;
+    var used = {}, idx = [];
+    for (var k = 0; k < slots.length; k++) {
+      var hit = -1;
+      for (var j = 0; j < goals.length && hit < 0; j++) {
+        if (used[j] || slots[k].verb !== goals[j].verb) continue;
+        var params = verbsById[goals[j].verb].params, same = true;
+        for (var p = 0; p < params.length; p++) if (slots[k].params[params[p].name] !== goals[j].args[p]) same = false;
+        if (same) hit = j;
+      }
+      if (hit < 0) return null;
+      used[hit] = true; idx.push(hit);
+    }
+    var inOrder = idx.every(function (v, n) { return n === 0 || v > idx[n - 1]; });
+    if (inOrder) return null;
+    return slots.map(function (card, n) { return { card: card, at: idx[n] }; })
+      .sort(function (a, b) { return a.at - b.at; }).map(function (x) { return x.card; });
   }
   // Tour: dim + blur everything around the explained element (4 panels), so the target stays crisp and stray clicks are blocked
   var guideDims = null;
@@ -627,7 +655,10 @@
       guideEl.setAttribute('aria-live', 'polite');
       guideEl.innerHTML = '<span class="guide-text"></span><span class="guide-btns"><button type="button" class="guide-back">Back</button>' +
         '<button type="button" class="guide-next">Next</button></span>';
-      guideEl.querySelector('.guide-next').addEventListener('click', function () { stepGuideTour(1); });
+      guideEl.querySelector('.guide-next').addEventListener('click', function () {
+        if (guideOk) { var f = guideOk; guideOk = null; f(); updateGuide(); return; }   // a hint with an OK button
+        stepGuideTour(1);
+      });
       guideEl.querySelector('.guide-back').addEventListener('click', function () { stepGuideTour(-1); });
       document.body.appendChild(guideEl);
     }
@@ -636,14 +667,17 @@
     var visible = r && r.width > 0 && r.height > 0 && (!g.scene || g.el.style.visibility !== 'hidden');
     placeGuideDim(visible && g.tour ? r : null);
     if (guideOn && guideOn !== (visible ? g.el : null)) guideOn.classList.remove('guide-target');
-    if (!visible) { guideEl.hidden = true; guideOn = null; return; }
+    if (!visible) { guideEl.hidden = true; guideOn = null; guideOk = null; return; }
     guideOn = g.el;
     g.el.classList.add('guide-target');
     var txt = guideEl.querySelector('.guide-text');
     if (txt.textContent !== g.text) txt.textContent = g.text;
-    guideEl.querySelector('.guide-btns').hidden = !g.tour;
-    guideEl.querySelector('.guide-back').hidden = guideTourAt === 0;
-    guideEl.classList.toggle('tour', !!g.tour);
+    guideOk = g.ok || null;
+    guideEl.querySelector('.guide-btns').hidden = !g.tour && !g.ok;
+    guideEl.querySelector('.guide-back').hidden = guideTourAt === 0 || !!g.ok;
+    guideEl.querySelector('.guide-next').textContent = g.ok ? 'OK' : 'Next';
+    guideEl.classList.toggle('tour', !!g.tour || !!g.ok);   // clickable bubble
+    guideEl.classList.toggle('ok-hint', !!g.ok);
     guideEl.hidden = false;
     var w = guideEl.offsetWidth, h = guideEl.offsetHeight, gap = 14;
     var fitsBelow = r.bottom + gap + h + 8 <= window.innerHeight, fitsAbove = r.top - gap - h >= 8;

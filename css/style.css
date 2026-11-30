@@ -710,3 +710,7 @@ body.modal-open #status-bar::after { visibility: hidden; }
 .msg-kv dt { font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); padding-top: 2px; }
 .msg-kv dd { margin: 0; font-weight: 600; }
 #practice-pop-text .help-note { margin: 10px 0 0; padding: 7px 10px; border-left: 3px solid #e0a100; border-radius: 4px; background: #fff4cf; font-size: 14px; }
+
+/* hint bubble with an OK button: only the button takes clicks, the cards under the bubble stay usable */
+#guide.tour.ok-hint { pointer-events: none; }
+#guide.tour.ok-hint .guide-btns button { pointer-events: auto; }
