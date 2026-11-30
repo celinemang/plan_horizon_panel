@@ -15,7 +15,7 @@
     })();
   </script>
   <title>Plan Panel</title>
-  <link rel="stylesheet" href="css/style.css?v=guide6">
+  <link rel="stylesheet" href="css/style.css?v=pp8">
 </head>
 <body>
   <div id="panel" hidden>
@@ -30,8 +30,10 @@
         <div id="replay-bar" hidden aria-label="Robot replay timeline"></div>
       </div>
       <div id="status-bar" hidden></div>
+      <button id="help-btn" type="button" aria-label="Help: show the instructions" title="Help" hidden>?</button>
       <section id="done-area" hidden aria-labelledby="done-title">
-        <div class="done-head"><h2 id="done-title">The robot has done so far</h2><span id="done-count"></span></div>
+        <div class="done-head"><h2 id="done-title"><span class="sec-icon" aria-hidden="true">&#10003;</span> Actual Robot Actions &mdash; Already Completed</h2><span id="done-count"></span></div>
+        <p class="section-note">These are actions the robot actually performed. They are not based on your prediction.</p>
         <ol id="done-list"></ol>
       </section>
       <section id="timeline-area">
@@ -50,24 +52,55 @@
           </div>
           <div id="picker-tiles"></div>
         </section>
+        <div id="prediction-tools">
+          <button id="restore-previous" class="tool-btn" type="button" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.8 8a5.2 5.2 0 1 0 1.6-3.8M2.5 2.5v2.8h2.8M8 5.3V8l2 1.3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Restore Previous Prediction</span></button>
+          <button id="clear-prediction" class="tool-btn" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5M7 7v4M9 7v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Clear All</span></button>
+          <details id="previous-submission" hidden><summary>View Previous Submission</summary><ol id="previous-cards"></ol></details>
+        </div>
         <div id="timeline"></div>
         <section id="places" hidden>
           <p id="places-prompt"></p>
           <div id="places-grid"></div>
         </section>
-        <button id="submit-btn" type="button" disabled>Submit</button>
+        <button id="submit-btn" type="button" disabled>Submit Prediction</button>
+        <p id="submit-why" aria-live="polite"></p>
       </section>
     </main>
   </div>
   <div id="practice-pop" hidden role="dialog" aria-modal="true" aria-labelledby="practice-pop-text">
     <div class="practice-pop-box">
-      <p id="practice-pop-text"></p>
+      <h3 id="practice-pop-title" hidden></h3>
+      <div id="practice-pop-demo" hidden aria-hidden="true">
+        <span class="demo-robot">Robot</span>
+        <span class="demo-place demo-a">Table</span><span class="demo-place demo-b">Shelf</span>
+        <span class="demo-drone d1"></span><span class="demo-drone d2"></span><span class="demo-drone d3"></span>
+        <b class="demo-badge">&times;2</b>
+      </div>
+      <ol id="practice-pop-flow" hidden aria-label="Study flow"><li>Observe</li><li>Predict</li><li>Submit</li><li>Watch</li><li>Update</li></ol>
+      <div id="practice-pop-text"></div>
       <div class="confirm-actions"><button id="practice-pop-ok" type="button">OK</button></div>
     </div>
   </div>
+  <div id="clear-pop" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="clear-title">
+    <div class="confirm-box">
+      <button id="clear-x" class="modal-x" type="button" aria-label="Close">&times;</button>
+      <h3 id="clear-title">Clear your prediction?</h3>
+      <p>This will remove all actions from your current prediction.</p>
+      <div class="confirm-actions">
+        <button id="clear-cancel" type="button">Cancel</button>
+        <button id="clear-yes" class="danger" type="button">Clear All</button>
+      </div>
+    </div>
+  </div>
+  <div id="help-backdrop" class="popup-backdrop" hidden aria-hidden="true"></div>
+  <div id="help-pop" hidden role="dialog" aria-labelledby="help-title">
+    <button id="help-x" class="modal-x" type="button" aria-label="Close help">&times;</button>
+    <h3 id="help-title">Help</h3>
+    <div id="help-body"></div>
+  </div>
   <div id="confirm" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text confirm-count">
     <div class="confirm-box">
-      <h3 id="confirm-title">Submit this plan?</h3>
+      <h3 id="confirm-title">Submit this prediction?</h3>
       <p id="confirm-text">You cannot change it afterwards.</p>
       <p id="confirm-count"></p>
       <div class="confirm-actions">
@@ -78,7 +111,7 @@
   </div>
   <p id="idle-note" hidden>Waiting for the study to start. This panel is meant to be opened inside the survey (or through mock_parent.html when testing).</p>
   <script src="js/study-log.js?v=2"></script>
-  <script src="js/replay.js?v=1"></script>
-  <script src="js/app.js?v=guide6"></script>
+  <script src="js/replay.js?v=3"></script>
+  <script src="js/app.js?v=pa1"></script>
 </body>
 </html>

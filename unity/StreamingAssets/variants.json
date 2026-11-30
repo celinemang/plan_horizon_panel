@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "layout": "B_scattered",
   "variants": [
     {
@@ -13,7 +13,7 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 25,
+      "n_steps": 24,
       "n_distinct_places": 6,
       "n_moves": 8,
       "steps": [
@@ -119,15 +119,6 @@
         {
           "i": 13,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 14,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -135,7 +126,7 @@
           ]
         },
         {
-          "i": 15,
+          "i": 14,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -143,7 +134,7 @@
           ]
         },
         {
-          "i": 16,
+          "i": 15,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -151,7 +142,7 @@
           ]
         },
         {
-          "i": 17,
+          "i": 16,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -159,7 +150,7 @@
           ]
         },
         {
-          "i": 18,
+          "i": 17,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -168,7 +159,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -176,7 +167,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -184,7 +175,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -193,7 +184,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -202,7 +193,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -210,7 +201,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -218,7 +209,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -239,7 +230,7 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 28,
+      "n_steps": 27,
       "n_distinct_places": 7,
       "n_moves": 10,
       "steps": [
@@ -287,15 +278,6 @@
         {
           "i": 6,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 7,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -303,7 +285,7 @@
           ]
         },
         {
-          "i": 8,
+          "i": 7,
           "place": "beans_st",
           "verb": "Move to",
           "args": [
@@ -311,7 +293,7 @@
           ]
         },
         {
-          "i": 9,
+          "i": 8,
           "place": "beans_st",
           "verb": "Grab",
           "args": [
@@ -319,7 +301,7 @@
           ]
         },
         {
-          "i": 10,
+          "i": 9,
           "place": "grinder",
           "verb": "Move to",
           "args": [
@@ -327,7 +309,7 @@
           ]
         },
         {
-          "i": 11,
+          "i": 10,
           "place": "grinder",
           "verb": "Place",
           "args": [
@@ -336,7 +318,7 @@
           ]
         },
         {
-          "i": 12,
+          "i": 11,
           "place": "grinder",
           "verb": "Turn on",
           "args": [
@@ -344,7 +326,7 @@
           ]
         },
         {
-          "i": 13,
+          "i": 12,
           "place": "grinder",
           "verb": "Grab",
           "args": [
@@ -352,7 +334,7 @@
           ]
         },
         {
-          "i": 14,
+          "i": 13,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -360,7 +342,7 @@
           ]
         },
         {
-          "i": 15,
+          "i": 14,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -369,7 +351,7 @@
           ]
         },
         {
-          "i": 16,
+          "i": 15,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -377,7 +359,7 @@
           ]
         },
         {
-          "i": 17,
+          "i": 16,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -385,7 +367,7 @@
           ]
         },
         {
-          "i": 18,
+          "i": 17,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -393,7 +375,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -402,7 +384,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -410,7 +392,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -418,7 +400,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -427,7 +409,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -436,7 +418,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -444,7 +426,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "cream_st",
           "verb": "Move to",
           "args": [
@@ -452,16 +434,16 @@
           ]
         },
         {
-          "i": 26,
+          "i": 25,
           "place": "cream_st",
           "verb": "Pour",
           "args": [
-            "mug",
-            "cream"
+            "cream",
+            "mug"
           ]
         },
         {
-          "i": 27,
+          "i": 26,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -469,7 +451,7 @@
           ]
         },
         {
-          "i": 28,
+          "i": 27,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -490,7 +472,7 @@
         "sugar": true,
         "delivery": "person"
       },
-      "n_steps": 28,
+      "n_steps": 27,
       "n_distinct_places": 7,
       "n_moves": 10,
       "steps": [
@@ -629,15 +611,6 @@
         {
           "i": 17,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 18,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -645,7 +618,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -653,7 +626,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -661,7 +634,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -669,7 +642,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -678,7 +651,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -687,7 +660,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -695,7 +668,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "sugar_st",
           "verb": "Move to",
           "args": [
@@ -703,16 +676,16 @@
           ]
         },
         {
-          "i": 26,
+          "i": 25,
           "place": "sugar_st",
           "verb": "Pour",
           "args": [
-            "mug",
-            "sugar"
+            "sugar",
+            "mug"
           ]
         },
         {
-          "i": 27,
+          "i": 26,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -720,7 +693,7 @@
           ]
         },
         {
-          "i": 28,
+          "i": 27,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -741,7 +714,7 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 28,
+      "n_steps": 27,
       "n_distinct_places": 7,
       "n_moves": 10,
       "steps": [
@@ -789,15 +762,6 @@
         {
           "i": 6,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 7,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -805,7 +769,7 @@
           ]
         },
         {
-          "i": 8,
+          "i": 7,
           "place": "beans",
           "verb": "Move to",
           "args": [
@@ -813,7 +777,7 @@
           ]
         },
         {
-          "i": 9,
+          "i": 8,
           "place": "beans",
           "verb": "Grab",
           "args": [
@@ -821,7 +785,7 @@
           ]
         },
         {
-          "i": 10,
+          "i": 9,
           "place": "grinder",
           "verb": "Move to",
           "args": [
@@ -829,7 +793,7 @@
           ]
         },
         {
-          "i": 11,
+          "i": 10,
           "place": "grinder",
           "verb": "Place",
           "args": [
@@ -838,7 +802,7 @@
           ]
         },
         {
-          "i": 12,
+          "i": 11,
           "place": "grinder",
           "verb": "Turn on",
           "args": [
@@ -846,7 +810,7 @@
           ]
         },
         {
-          "i": 13,
+          "i": 12,
           "place": "grinder",
           "verb": "Grab",
           "args": [
@@ -854,7 +818,7 @@
           ]
         },
         {
-          "i": 14,
+          "i": 13,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -862,7 +826,7 @@
           ]
         },
         {
-          "i": 15,
+          "i": 14,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -871,7 +835,7 @@
           ]
         },
         {
-          "i": 16,
+          "i": 15,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -879,7 +843,7 @@
           ]
         },
         {
-          "i": 17,
+          "i": 16,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -887,7 +851,7 @@
           ]
         },
         {
-          "i": 18,
+          "i": 17,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -895,7 +859,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -904,7 +868,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -912,7 +876,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -920,7 +884,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -929,7 +893,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -938,7 +902,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -946,7 +910,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "cream",
           "verb": "Move to",
           "args": [
@@ -954,16 +918,16 @@
           ]
         },
         {
-          "i": 26,
+          "i": 25,
           "place": "cream",
           "verb": "Pour",
           "args": [
-            "mug",
-            "cream"
+            "cream",
+            "mug"
           ]
         },
         {
-          "i": 27,
+          "i": 26,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -971,7 +935,7 @@
           ]
         },
         {
-          "i": 28,
+          "i": 27,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -980,7 +944,7 @@
           ]
         }
       ],
-      "plan_id": "L1_cream_26_v1"
+      "plan_id": "L1_cream_v2"
     },
     {
       "id": "L2",
@@ -993,7 +957,7 @@
         "sugar": true,
         "delivery": "table"
       },
-      "n_steps": 33,
+      "n_steps": 32,
       "n_distinct_places": 8,
       "n_moves": 11,
       "steps": [
@@ -1149,15 +1113,6 @@
         {
           "i": 19,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 20,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -1165,7 +1120,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -1173,7 +1128,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -1181,7 +1136,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -1189,7 +1144,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1198,7 +1153,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -1206,7 +1161,7 @@
           ]
         },
         {
-          "i": 26,
+          "i": 25,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1214,7 +1169,7 @@
           ]
         },
         {
-          "i": 27,
+          "i": 26,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -1223,7 +1178,7 @@
           ]
         },
         {
-          "i": 28,
+          "i": 27,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1232,7 +1187,7 @@
           ]
         },
         {
-          "i": 29,
+          "i": 28,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1240,7 +1195,7 @@
           ]
         },
         {
-          "i": 30,
+          "i": 29,
           "place": "sugar",
           "verb": "Move to",
           "args": [
@@ -1248,7 +1203,7 @@
           ]
         },
         {
-          "i": 31,
+          "i": 30,
           "place": "sugar",
           "verb": "Pour",
           "args": [
@@ -1257,7 +1212,7 @@
           ]
         },
         {
-          "i": 32,
+          "i": 31,
           "place": "table",
           "verb": "Move to",
           "args": [
@@ -1265,7 +1220,7 @@
           ]
         },
         {
-          "i": 33,
+          "i": 32,
           "place": "table",
           "verb": "Place",
           "args": [
@@ -1286,7 +1241,7 @@
         "sugar": true,
         "delivery": "table"
       },
-      "n_steps": 31,
+      "n_steps": 30,
       "n_distinct_places": 8,
       "n_moves": 11,
       "steps": [
@@ -1409,15 +1364,6 @@
         {
           "i": 15,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 16,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -1425,7 +1371,7 @@
           ]
         },
         {
-          "i": 17,
+          "i": 16,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -1433,7 +1379,7 @@
           ]
         },
         {
-          "i": 18,
+          "i": 17,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -1441,7 +1387,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -1449,7 +1395,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1458,7 +1404,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -1466,7 +1412,7 @@
           ]
         },
         {
-          "i": 22,
+          "i": 21,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1474,7 +1420,7 @@
           ]
         },
         {
-          "i": 23,
+          "i": 22,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -1483,7 +1429,7 @@
           ]
         },
         {
-          "i": 24,
+          "i": 23,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1492,7 +1438,7 @@
           ]
         },
         {
-          "i": 25,
+          "i": 24,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1500,7 +1446,7 @@
           ]
         },
         {
-          "i": 26,
+          "i": 25,
           "place": "cream",
           "verb": "Move to",
           "args": [
@@ -1508,7 +1454,7 @@
           ]
         },
         {
-          "i": 27,
+          "i": 26,
           "place": "cream",
           "verb": "Pour",
           "args": [
@@ -1517,7 +1463,7 @@
           ]
         },
         {
-          "i": 28,
+          "i": 27,
           "place": "sugar",
           "verb": "Move to",
           "args": [
@@ -1525,7 +1471,7 @@
           ]
         },
         {
-          "i": 29,
+          "i": 28,
           "place": "sugar",
           "verb": "Pour",
           "args": [
@@ -1534,7 +1480,7 @@
           ]
         },
         {
-          "i": 30,
+          "i": 29,
           "place": "table",
           "verb": "Move to",
           "args": [
@@ -1542,7 +1488,7 @@
           ]
         },
         {
-          "i": 31,
+          "i": 30,
           "place": "table",
           "verb": "Place",
           "args": [
@@ -1822,7 +1768,7 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 21,
+      "n_steps": 20,
       "n_distinct_places": 5,
       "n_moves": 7,
       "steps": [
@@ -1895,15 +1841,6 @@
         {
           "i": 9,
           "place": "maker",
-          "verb": "Pour",
-          "args": [
-            "water",
-            "maker"
-          ]
-        },
-        {
-          "i": 10,
-          "place": "maker",
           "verb": "Place",
           "args": [
             "pot",
@@ -1911,7 +1848,7 @@
           ]
         },
         {
-          "i": 11,
+          "i": 10,
           "place": "mug_st",
           "verb": "Move to",
           "args": [
@@ -1919,7 +1856,7 @@
           ]
         },
         {
-          "i": 12,
+          "i": 11,
           "place": "mug_st",
           "verb": "Grab",
           "args": [
@@ -1927,7 +1864,7 @@
           ]
         },
         {
-          "i": 13,
+          "i": 12,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -1935,7 +1872,7 @@
           ]
         },
         {
-          "i": 14,
+          "i": 13,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1944,7 +1881,7 @@
           ]
         },
         {
-          "i": 15,
+          "i": 14,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -1952,7 +1889,7 @@
           ]
         },
         {
-          "i": 16,
+          "i": 15,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1960,7 +1897,7 @@
           ]
         },
         {
-          "i": 17,
+          "i": 16,
           "place": "maker",
           "verb": "Pour",
           "args": [
@@ -1969,7 +1906,7 @@
           ]
         },
         {
-          "i": 18,
+          "i": 17,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -1978,7 +1915,7 @@
           ]
         },
         {
-          "i": 19,
+          "i": 18,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -1986,7 +1923,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 19,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -1994,7 +1931,7 @@
           ]
         },
         {
-          "i": 21,
+          "i": 20,
           "place": "person",
           "verb": "Place",
           "args": [

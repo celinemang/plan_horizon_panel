@@ -23,6 +23,7 @@
   var unityMode = false; // 설정 오류로 unity가 만들어지지 않아도 부모의 checkpoint는 무시
   var trial = { trial_id: null, checkpoint_id: null };
   var pendingMessages = [];   // config 로딩 전에 도착한 메시지
+  var checkpointSubmissions = {};
   var ready = false;
   var studyLog = null;
   var allVerbs = [];     // vocab.verbs before the "enabled" filter: used to label the robot's done steps
@@ -55,6 +56,9 @@
       input_mode: inputMode,
       prefilled_cards: slots.length
     };
+    metrics.cards_added = 0;
+    metrics.restore_previous_count = 0;
+    metrics.clear_all_count = 0;
     resetHistory();
     t0 = performance.now();
     submitted = false;
@@ -67,7 +71,7 @@
 
   var plantPractice = new URLSearchParams(location.search).get('practice') === 'plant';
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs)
-  var BUILD_V = 'b1124';
+  var BUILD_V = 'b1130';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -88,10 +92,13 @@
 
   // ---- Practice messages: a popup with OK. On OK the popup shrinks into the status bar, which then keeps the same text.
   var practiceMsgQueue = [], practiceMsgOpen = false, practiceMsgNow = null;
-  // opts: { ok: button label (default OK), then: called after the popup closes }
+  // opts: { ok: button label (default OK), then: called after the popup closes, title: heading,
+  //         flow: true = show "Observe → Predict → Submit → Watch → Update", status: shorter text kept in the status bar }
   function practiceMessage(text, opts) {
-    setStatus(text);
-    practiceMsgQueue.push({ text: text, ok: opts && opts.ok, then: opts && opts.then });
+    opts = opts || {};
+    setStatus(opts.status || text);
+    practiceMsgQueue.push({ text: text, ok: opts.ok, then: opts.then, title: opts.title, flow: !!opts.flow, shown: opts.shown,
+      observing: !!opts.observing, demo: !!opts.demo, blocks: opts.blocks });
     if (!practiceMsgOpen) showNextPracticeMessage();
   }
   function showNextPracticeMessage() {
@@ -99,8 +106,18 @@
     if (msg === undefined) { practiceMsgOpen = false; practiceMsgNow = null; return; }
     practiceMsgOpen = true; practiceMsgNow = msg;
     var pop = $('practice-pop'), box = pop.querySelector('.practice-pop-box');
-    $('practice-pop-text').textContent = msg.text;
+    var textEl = $('practice-pop-text');
+    textEl.textContent = '';
+    textEl.classList.toggle('rich', !!msg.blocks);
+    if (msg.blocks) helpBlocks(textEl, msg.blocks); else textEl.textContent = msg.text;
+    $('practice-pop-title').textContent = msg.title || '';
+    $('practice-pop-title').hidden = !msg.title;
+    $('practice-pop-flow').hidden = !msg.flow;
+    $('practice-pop-demo').hidden = !msg.demo;
     $('practice-pop-ok').textContent = msg.ok || 'OK';
+    document.body.classList.add('modal-open');
+    applyPopupPolicy();
+    if (msg.shown) msg.shown();
     box.style.transition = 'none'; box.style.transform = ''; box.style.opacity = '';
     pop.classList.remove('leaving');
     pop.hidden = false;
@@ -112,6 +129,7 @@
     var closing = practiceMsgNow;
     var done = function () {
       pop.hidden = true;
+      document.body.classList.remove('modal-open');
       bar.classList.remove('just-landed'); void bar.offsetWidth; bar.classList.add('just-landed');
       if (closing && closing.then) { practiceMsgOpen = false; practiceMsgNow = null; closing.then(); if (practiceMsgOpen) return; }
       showNextPracticeMessage();
@@ -138,44 +156,316 @@
     replay = window.SceneReplay.create($('unity-area'), $('replay-bar'), function (type, d) { if (studyLog) studyLog.record(type, d); });
     replay.attach(frame, selector);
   }
-  function replayRecording(on) { if (replay) replay.recording(on); }
+  var robotMoving = false;   // true from Submit until the robot stops again (practice and experiment)
+  function replayRecording(on) {
+    robotMoving = !!on;
+    applyPopupPolicy();   // the observation stage started or ended: re-apply blur to whatever popup is open
+    if (replay) replay.recording(on);
+  }
+
+  // ---------- Popup policy (one place for every popup) ----------
+  // Placement: centred in the viewport, always. The only exception is a tour step of the practice that explains one UI
+  //   element (startGuideTour): that callout stays anchored next to the element (updateGuide).
+  // Blur: on, except while the participant is observing the robot move. "Observing" is the stage, not the frame:
+  //   robotMoving runs from Submit (or the start of the run) until the next checkpoint / the end, so a short stop inside a
+  //   run does not switch blur on. A message can also declare itself part of the observation stage (opts.observing).
+  // The two rules are independent: being in the tutorial changes neither.
+  function observingRobotMotion() {
+    return robotMoving || (practiceMsgOpen && !!practiceMsgNow && practiceMsgNow.observing);
+  }
+  function popupBlur() { return !observingRobotMotion(); }
+  function applyPopupPolicy() {
+    var noBlur = !popupBlur();
+    ['practice-pop', 'help-backdrop', 'clear-pop', 'confirm'].forEach(function (id) {
+      var el = $(id);
+      if (el) el.classList.toggle('no-blur', noBlur);
+    });
+    if (typeof updateGuide === 'function') updateGuide();   // tour dims follow the same rule
+  }
   function replayMark(label, kind) { if (replay) replay.mark(label, kind); }
 
+  // ---------- Checkpoint instructions: a modal at each stop that shrinks into the banner (status bar); click the banner to reopen ----------
+  var CP_INSTRUCTIONS = {
+    1: { title: 'Checkpoint 1 \u2014 Predict the robot\u2019s remaining plan',
+         text: 'Please enter all the actions you think the robot will perform from this point until it finishes its task. Include your best guesses, even if you are unsure.\n\nEnter them in the order you think they will happen.',
+         short: 'Checkpoint 1 \u2014 Enter all the actions you think the robot will perform until it finishes its task.' },
+    2: { title: 'Checkpoint 2 \u2014 Update your prediction of the remaining plan',
+         text: 'The robot has completed some actions since your previous prediction.\n\nYour prediction starts empty. Press Restore Previous Prediction to bring back what you submitted last time.\n\nUpdate your prediction so it contains all the actions you think the robot will perform from this point until it finishes its task. Remove actions that are already done, add new ones, and rearrange them. Include your best guesses, even if you are unsure.',
+         short: 'Checkpoint 2 \u2014 Update your prediction: all remaining actions from now until the robot finishes.' },
+    3: { title: 'Checkpoint 3 \u2014 Final update of the remaining plan',
+         text: 'You have now observed more of the robot\u2019s behavior.\n\nYour prediction starts empty. Press Restore Previous Prediction to bring back what you submitted last time.\n\nUpdate your prediction so it contains all the actions you think the robot will perform from this point until it finishes its task. Include your best guesses, even if you are unsure.',
+         short: 'Checkpoint 3 \u2014 Last update: all remaining actions from now until the robot finishes.' }
+  };
+  var DRONE_SCOPE = '\n\nYour predictions are not limited to the locations indicated by the drones.';
+  function closeClearPop() {
+    if ($('clear-pop').hidden) return;
+    $('clear-pop').hidden = true;
+    $('panel').inert = false;
+  }
+  // ---------- Help (?): instructions for the current phase and condition, one topic at a time (tabs, no long scroll).
+  // Does not touch the prediction, the robot or the checkpoint. Logged in the study log only (help_open, help_topic).
+  // Text marks: **bold**, *italic*. Blocks: { p: text } | { ul: [..] } | { ol: [..] } | { note: text }.
+  var HELP_CP = {
+    1: [{ ul: ['Enter **all the actions** the robot will perform from now **until it finishes** its task.',
+               'Put them **in the order** you think they will happen.',
+               'Include your best guesses, *even if you are unsure*.'] }],
+    2: [{ p: 'The robot has completed some actions since your previous prediction.' },
+        { ul: ['Your prediction starts **empty**. Press **Restore Previous Prediction** to bring back what you submitted last time.',
+               'Update your prediction so it contains **all the remaining actions** until the robot finishes.',
+               '**Remove** actions that are already done, **add** new ones, and **rearrange** them.',
+               'Include your best guesses, *even if you are unsure*.'] }],
+    3: [{ p: 'You have now observed more of the robot’s behavior.' },
+        { ul: ['Your prediction starts **empty**. Press **Restore Previous Prediction** to bring back what you submitted last time.',
+               '**Last update:** enter all the remaining actions until the robot finishes.',
+               'Include your best guesses, *even if you are unsure*.'] }]
+  };
+  function helpSections() {
+    var drones = assignedDrones() > 0, practice = plantPractice, place = practice ? 'room' : 'kitchen';
+    var out = [];
+    out.push({ id: 'task', tab: 'Your task', title: practice ? 'Your task (practice)' : 'Your task', blocks: practice ? [
+      { p: '**Practice** predicting the robot’s upcoming actions.' },
+      { ul: ['Use the **Action Builder** to enter your predictions and get familiar with the interface.',
+             'You are **not controlling** the robot. It follows its own plan; your predictions do *not* change what it does.'] }
+    ] : [
+      { p: '**Predict what the robot will do.**' },
+      { ul: ['*Observe* the kitchen and the robot’s behavior.',
+             'Enter **all the remaining actions** you think the robot will perform, in order.',
+             'You are **not controlling** the robot. It follows its own predetermined plan; your predictions do *not* change it.',
+             'The robot **pauses at three checkpoints**. At each one, enter or revise your prediction.'] },
+      { note: 'The ▶ button under the kitchen only *replays* what the robot already did.' }
+    ] });
+    if (!practice && cpInstruction && HELP_CP[cpInstruction.index]) {
+      var cpBlocks = HELP_CP[cpInstruction.index].slice();
+      if (drones) cpBlocks.push({ note: 'Your predictions are **not limited** to the locations shown by the drones.' });
+      out.push({ id: 'checkpoint', tab: 'Checkpoint ' + cpInstruction.index, title: cpInstruction.title, blocks: cpBlocks });
+    }
+    out.push({ id: 'builder', tab: 'Action Builder', title: 'Action Builder', blocks: [{ ol: [
+      '**Add:** click an action (Move to, Grab, Place, Pour, Turn on) to add a card.',
+      '**Fill the blank:** click the object in the ' + place + ', or type its name to search. You can also choose objects that *do not exist yet*.',
+      '**Reorder:** drag a card or use the ↑ ↓ arrows. **Remove** a card with ×. **Undo / Redo** fix mistakes.',
+      'Each checkpoint starts **empty**. **Restore Previous Prediction** puts back what you submitted at the last checkpoint. **Clear All** removes every card.',
+      '**Submit** when your prediction is ready. Missing objects or a short prediction are allowed.'] }] });
+    out.push({ id: 'robot', tab: 'Robot actions', title: 'Actual Robot Actions', blocks: [{ ul: [
+      'The list of actions the robot has **really completed**.',
+      'It is *not* based on your prediction.',
+      'The timeline under the ' + place + ' **replays** what the robot already did: press ▶ or drag the bar. It does *not* control the robot.'] }] });
+    if (drones) out.push({ id: 'drones', tab: 'Drones', title: 'Drones', blocks: [
+      { p: 'Drones show **locations** the robot plans to visit.' },
+      { ul: ['Each drone is **one future visit to a location**: *not* a specific action and *not* the order of actions.',
+             'Drones heading to the same place merge into **one marker ×N**.',
+             'They may show **only part** of the remaining plan. Do *not* limit your prediction to the drones: include **every** action you expect.'] }] });
+    return out;
+  }
+  // **bold** / *italic* -> text nodes inside <strong> / <em> (no innerHTML)
+  function helpInline(el, text) {
+    text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/).forEach(function (part) {
+      if (!part) return;
+      var m = /^\*\*(.+)\*\*$/.exec(part) || null, n;
+      if (m) { n = document.createElement('strong'); n.textContent = m[1]; }
+      else if ((m = /^\*(.+)\*$/.exec(part))) { n = document.createElement('em'); n.textContent = m[1]; }
+      else n = document.createTextNode(part);
+      el.appendChild(n);
+    });
+    return el;
+  }
+  function helpBlocks(panel, blocks) {
+    blocks.forEach(function (b) {
+      if (b.p) panel.appendChild(helpInline(document.createElement('p'), b.p));
+      if (b.note) { var n = helpInline(document.createElement('p'), b.note); n.className = 'help-note'; panel.appendChild(n); }
+      if (b.kv) {   // labelled rows, e.g. Robot's goal / Your job
+        var dl = document.createElement('dl'); dl.className = 'msg-kv';
+        b.kv.forEach(function (row) {
+          var dt = document.createElement('dt'); dt.textContent = row[0];
+          dl.append(dt, helpInline(document.createElement('dd'), row[1]));
+        });
+        panel.appendChild(dl);
+      }
+      ['ul', 'ol'].forEach(function (tag) {
+        if (!b[tag]) return;
+        var list = document.createElement(tag);
+        b[tag].forEach(function (t) { list.appendChild(helpInline(document.createElement('li'), t)); });
+        panel.appendChild(list);
+      });
+    });
+  }
+  function showHelpTopic(id, log) {
+    var secs = helpSections(), sec = secs.filter(function (x) { return x.id === id; })[0] || secs[0];
+    document.querySelectorAll('#help-tabs [role="tab"]').forEach(function (t) {
+      var on = t.dataset.topic === sec.id;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      t.tabIndex = on ? 0 : -1;
+    });
+    var panel = $('help-panel');
+    panel.textContent = '';
+    panel.setAttribute('aria-labelledby', 'help-tab-' + sec.id);
+    var h = document.createElement('h4'); h.textContent = sec.title; panel.appendChild(h);
+    helpBlocks(panel, sec.blocks);
+    if (log && studyLog) studyLog.record('help_topic', { topic: sec.id, checkpoint_id: metrics && metrics.checkpoint_id });
+  }
+  function openHelp() {
+    var body = $('help-body'), secs = helpSections();
+    body.textContent = '';
+    var tabs = document.createElement('div');
+    tabs.id = 'help-tabs'; tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Help topics');
+    secs.forEach(function (sec) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.id = 'help-tab-' + sec.id; b.dataset.topic = sec.id;
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'help-panel');
+      b.textContent = sec.tab;
+      b.addEventListener('click', function () { showHelpTopic(sec.id, true); });
+      tabs.appendChild(b);
+    });
+    tabs.addEventListener('keydown', function (e) {   // arrow keys move between topics
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      var list = Array.prototype.slice.call(tabs.children), i = list.indexOf(document.activeElement);
+      if (i < 0) return;
+      var next = list[(i + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length];
+      next.focus(); next.click(); e.preventDefault();
+    });
+    var panel = document.createElement('div');
+    panel.id = 'help-panel'; panel.setAttribute('role', 'tabpanel');
+    body.append(tabs, panel);
+    // open on the current checkpoint's instruction if there is one, else on the task
+    showHelpTopic(secs.some(function (x) { return x.id === 'checkpoint'; }) ? 'checkpoint' : 'task', false);
+    $('help-backdrop').hidden = false;
+    $('help-pop').hidden = false;
+    applyPopupPolicy();
+    $('help-x').focus();
+    if (studyLog) studyLog.record('help_open', { checkpoint_id: metrics && metrics.checkpoint_id, phase: plantPractice ? 'practice' : 'experiment' });
+  }
+  function closeHelp() {
+    if ($('help-pop').hidden) return;
+    $('help-pop').hidden = true;
+    $('help-backdrop').hidden = true;
+    if (studyLog) studyLog.record('help_close', { checkpoint_id: metrics && metrics.checkpoint_id });
+    $('help-btn').focus();
+  }
+  var cpInstruction = null;   // the instruction of the open checkpoint (the banner reopens it)
+  function showCheckpointInstruction(index, then) {
+    var base = CP_INSTRUCTIONS[index];
+    if (!base) { if (then) then(); return; }
+    var ins = { index: index, title: base.title, short: base.short, text: base.text + (assignedDrones() > 0 ? DRONE_SCOPE : '') };
+    cpInstruction = ins;
+    var shownAt = performance.now();
+    practiceMessage(ins.text, { title: ins.title, ok: 'Got it', status: ins.short, then: function () {
+      if (metrics) metrics.instruction_modal_ms = Math.round(performance.now() - shownAt);
+      if (then) then();
+    } });
+  }
+  function reopenInstruction() {
+    if (!cpInstruction || practiceMsgOpen || !metrics || submitted) return;
+    if (metrics) metrics.instruction_reopen_count = (metrics.instruction_reopen_count || 0) + 1;
+    if (studyLog) studyLog.record('instruction_reopen', { checkpoint_id: metrics.checkpoint_id });
+    practiceMessage(cpInstruction.text, { title: cpInstruction.title, ok: 'Got it', status: cpInstruction.short });
+  }
+  // Role + task text shown before the main experiment (and at the start of the practice)
+  // "Your Task": the tutorial never mentions coffee; the experiment never states the robot's goal (participants infer the plan)
+  var TUTORIAL_TASK = 'Your task is to practice predicting the robot\u2019s upcoming actions. Use the Action Builder to enter your predictions and familiarize yourself with the interface.\n\nYou are not controlling the robot. It follows its own plan, and your predictions do not change what it does.';
+  var EXPERIMENT_TASK = 'Your task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.\n\nThe \u25b6 button under the kitchen only replays what the robot already did.';
+  var ROLE_TEXT = EXPERIMENT_TASK;
+  var DRONE_TEXT = 'Drones show locations the robot plans to visit.\n\nEach drone represents one future location visit, not a specific action and not the order of actions. Drones heading to the same place merge into one marker labeled \u00d7N when they arrive.\n\nThe drones may show only part of the robot\u2019s remaining plan. Do not limit your prediction to the number of drones: include every action you think the robot will perform.';
+  var NO_DRONE_TEXT = 'Observe the robot and the room, and make your best prediction using the information available. There are no additional indicators in your condition.';
+  function assignedDrones() { return Math.max(0, Number(new URLSearchParams(location.search).get('drones') || 0) || 0); }
+
+  // ---------- Practice drones: same rule as the main study (one drone per upcoming Move-to visit, the next N visits;
+  // repeated visits to one place share a marker with xN). Drawn by the panel over the practice room. 0 drones: none. ----------
+  var PRACTICE_VISITS = ['plant', 'brown_table', 'lamp'];
+  var practiceVisitsDone = 0;
+  function renderPracticeDrones() {
+    var layer = $('practice-drones');
+    if (!layer) return;
+    // standardized across drone conditions 1-7: always the practice's 3 visits (0 drones: none)
+    if (!assignedDrones()) { layer.hidden = true; layer.textContent = ''; return; }
+    layer.hidden = false;
+    var upcoming = PRACTICE_VISITS.slice(practiceVisitsDone), counts = {}, order = [];
+    upcoming.forEach(function (id) { if (!counts[id]) order.push(id); counts[id] = (counts[id] || 0) + 1; });
+    Array.prototype.slice.call(layer.children).forEach(function (d) { if (order.indexOf(d.dataset.place) === -1) d.remove(); });
+    order.forEach(function (id, k) {
+      var item = document.querySelector('#plant-targets button[data-id="' + id + '"]');
+      if (!item || item.style.visibility === 'hidden') return;
+      var d = layer.querySelector('[data-place="' + id + '"]'), fresh = !d;
+      if (fresh) {
+        d = document.createElement('span');
+        d.className = 'practice-drone flying';
+        d.dataset.place = id;
+        d.style.left = '50%'; d.style.top = '96%';   // take off from the bottom of the room, then fly to the destination
+        layer.appendChild(d);
+      }
+      d.setAttribute('aria-label', 'Drone' + (counts[id] > 1 ? ' \u00d7' + counts[id] : ''));
+      var go = function () {
+        d.style.left = item.style.left;
+        d.style.top = 'calc(' + item.style.top + ' - ' + (parseFloat(item.style.height) / 2 || 0) + '% - 4%)';
+      };
+      if (fresh) setTimeout(function () { go(); setTimeout(function () { d.classList.remove('flying'); }, 1100); }, 60 + 250 * k); else go();
+    });
+  }
   var practiceCP = 1;
+  var practiceSkills = { move: false, delete: false };
   function practiceStepUses(step, ids) {
     return Object.keys(step.params).some(function (k) { return ids.indexOf(step.params[k]) !== -1; });
   }
   function finishPracticePlan() {
-    var hint = null;
-    if (!practicePlanIs(PRACTICE_GOALS[practiceCP]))
-      hint = practiceCP === 1
-        ? 'Hint: the robot has to walk first. Move to the plant, grab the plant, move to the brown table, then place the plant on the brown table. Edit your plan and submit again.'
-        : 'Hint: the robot has to walk to the lamp first. Move to the lamp, then turn on the lamp. Edit your plan and submit again.';
-    if (hint) { practiceMessage(hint); return; }
+    if (practiceCP === 1 && (!practiceSkills.move || !practiceSkills.delete)) {
+      practiceMessage(!practiceSkills.move
+        ? 'Practice rearranging cards before submitting. Move a card using its arrows or drag handle, then put it back in the order you intend.'
+        : 'Practice removing a card before submitting. Add an extra card and remove it with ×.');
+      return;
+    }
+    // Stage 1 (guided) is a demonstration: follow the tips to the shown plan. Stage 2 (independent): any prediction is accepted,
+    // the robot does its own task anyway (the experiment measures prediction, not control).
+    if (practiceCP === 1 && !practicePlanIs(PRACTICE_GOALS[1])) {
+      practiceMessage('Follow the yellow tips: Move to the plant, grab the plant, move to the brown table, place the plant on the brown table.');
+      return;
+    }
     submitted = true;
     render(); setLocked(true);
-    practiceMessage('Great job! Watch the robot carry out your plan.');
     replayRecording(true);
+    practiceMessage(practiceCP === 1 ? 'Prediction submitted. Now watch what the robot actually does.' : 'Prediction submitted. Watch what the robot does.',
+      { observing: true });
     document.querySelector('.plant-room iframe').contentWindow.postMessage({type:'practice_run',cp:practiceCP},location.origin);
   }
 
   function practiceArrived() {
+    practiceVisitsDone = practiceCP === 1 ? 2 : 3;   // visits made: plant + brown table, then the lamp
+    renderPracticeDrones();
     replayRecording(false);
-    replayMark(practiceCP === 1 ? 'Place Plant on Brown table' : 'Turn on Lamp', 'checkpoint');   // red dot, like the real study
+    replayMark('Practice checkpoint ' + practiceCP, 'checkpoint');   // red dot, like the real study
     if (practiceCP === 1) {
       renderDone(PRACTICE_DONE_1);
       practiceCP = 2;
       activeSlot = null;
       trial.checkpoint_id = 'practice2';
-      startTrial(null, false);   // practice 2 starts with an empty plan
+      var previousPractice = JSON.parse(JSON.stringify(slots));
+      startTrial(null, false);   // empty, as at the experiment's checkpoints; Restore brings practice 1 back
+      metrics.previous_prediction = previousPractice;
+      metrics.initial_cards = JSON.parse(JSON.stringify(slots));
+      $('restore-previous').hidden = false;
+      $('previous-submission').hidden = false;
+      $('previous-cards').replaceChildren();
+      previousPractice.forEach(function (card) {
+        var li = document.createElement('li');
+        li.textContent = card.verb + ' — ' + Object.values(card.params).map(labelFor).join(', ');
+        $('previous-cards').appendChild(li);
+      });
       setLocked(false);
       render();
       // short tour of the two areas that just filled up, then practice 2 on their own (no pointer)
       startGuideTour([
-        { el: $('done-area'), text: 'Great job! This list shows what the robot has done so far. It grows every time the robot stops.' },
-        { el: $('replay-bar'), text: 'This is the replay bar. Press \u25b6 or drag it to rewind and watch what the robot did. Red dots mark where it stopped. Click Live to come back.' }
-      ], function () { practiceMessage('Now it\u2019s your turn! Try Practice 2 on your own: make a plan to turn on the lamp and submit it.', { ok: 'Let\u2019s go' }); },
-      'Practice 1 done! Read the yellow tips and click Next.');
+        { el: $('done-area'), text: 'Actual Robot Actions: what the robot really did. It is not based on your prediction. It grows every time the robot stops.' },
+        { el: $('replay-bar'), text: 'This is the replay bar. Press \u25b6 or drag it to rewind and watch what the robot already did (it does not control the robot). Blue dots are completed robot actions, red dots are checkpoints. Hover a dot to see what it is. Click Live to come back.' },
+        { el: function () { var l = $('practice-drones'); return l && !l.hidden && l.firstChild ? $('unity-area') : null; }, text: 'The drones moved on: they now mark the location the robot plans to visit next.' }
+      ], function () {
+        practiceMessage('Practice 2: the robot will turn on the lamp. Enter the actions from now on (Restore Previous Prediction brings back your earlier one), then submit.', {
+          blocks: [
+            { kv: [['Robot\u2019s goal', 'Turn on the **lamp**.'], ['Your job', 'Update your prediction **on your own**.']] },
+            { ul: ['Your prediction starts **empty**, as it will at each checkpoint in the experiment.',
+                   'Press **Restore Previous Prediction** to bring back your earlier one, or start fresh.',
+                   'Make it contain only the actions the robot will do **from now on**, then press **Submit**.',
+                   '**No tips** this time. Press **?** at the top right if you need help.'] },
+            { note: 'Any prediction is fine: the robot follows its *own* plan.' }
+          ], title: 'Practice 2 \u2014 On your own', ok: 'Let\u2019s go' });
+      },
+      'Guided practice done! Read the yellow tips and click Next.');
       return;
     }
     renderDone(PRACTICE_DONE_1.concat([{verb:'Move to',args:['lamp']},{verb:'Turn on',args:['lamp']}]));
@@ -184,9 +474,15 @@
       var url = new URL(location.href);
       url.searchParams.delete('practice');
       url.searchParams.set('practice_done','1');
-      location.replace(url.href);
+      // (no comprehension questions: removed at the researcher's request, 2026-11-30)
+      practiceMessage('The practice is over. Are you ready to begin the experiment?', { ok: 'I am ready \u2014 start experiment', then: function () {
+        if (inStudy) sendToParent({ type: 'practice_done', pid: new URLSearchParams(location.search).get('pid'),
+          tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
+        location.replace(url.href);
+      } });
     };
     var inStudy = new URLSearchParams(location.search).has('pid');
+    // tell Qualtrics, so a page refresh goes straight to the main study instead of repeating the practice
     practiceMessage('Great job! You finished the practice. Now let\u2019s go to the main study.',
       inStudy ? { ok: 'Go to main study', then: goMain } : { ok: 'OK' });
     if (inStudy) {
@@ -263,7 +559,7 @@
     return { el: document.querySelector('#plant-targets button[data-id="' + id + '"]'), text: text || ('Click the ' + labelFor(id) + ' in the room, or type "' + labelFor(id) + '" in the blank'), scene: true };
   }
   function practiceGuideTarget() {
-    if (!$('practice-pop').hidden) return null;
+    if (!$('practice-pop').hidden || !$('help-pop').hidden) return null;   // a centred popup is open: no pointer over it
     if (guideTour.length && !guideTourLock && !tourEl(guideTour[guideTourAt])) stepGuideTour(1);   // its box is gone (they went on)
     if (guideTour.length) return { el: tourEl(guideTour[guideTourAt]), text: guideTour[guideTourAt].text, tour: true };
     // the first time a step's blank turns into a search box, explain it (once)
@@ -296,7 +592,32 @@
       }
     }
     if (slots.length > goals.length) return remove(goals.length, 'Not needed. Click \u00d7 to delete it');
+    if (!practiceSkills.move) return { el: guideRow(0).querySelector('.move-down'), text: 'Try changing the order with this arrow, then put the cards back in the order you intend.' };
+    if (!practiceSkills.delete) return { el: document.querySelector('#verb-bar .verb-chip[data-verb="grab"]'), text: 'Try removing an action: add an extra Grab card, then remove it with ×.' };
     return { el: $('submit-btn'), text: 'Click Submit' };
+  }
+  // Tour: dim + blur everything around the explained element (4 panels), so the target stays crisp and stray clicks are blocked
+  var guideDims = null;
+  function placeGuideDim(r) {
+    if (!guideDims) {
+      guideDims = [0, 1, 2, 3].map(function () {
+        var d = document.createElement('div');
+        d.className = 'guide-dim';
+        d.hidden = true;
+        d.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(d);
+        return d;
+      });
+    }
+    if (!r || !popupBlur()) { guideDims.forEach(function (d) { d.hidden = true; }); return; }
+    guideDims.forEach(function (d) { d.classList.toggle('pass', !guideTourLock); });   // unlocked tour: blur, but clicks go through
+    var pad = 6, W = window.innerWidth, H = window.innerHeight;
+    var L = Math.max(0, r.left - pad), T = Math.max(0, r.top - pad), Rr = Math.min(W, r.right + pad), B = Math.min(H, r.bottom + pad);
+    [[0, 0, W, T], [0, B, W, H - B], [0, T, L, B - T], [Rr, T, W - Rr, B - T]].forEach(function (b, i) {
+      var d = guideDims[i];
+      d.hidden = b[2] <= 0 || b[3] <= 0;
+      d.style.left = b[0] + 'px'; d.style.top = b[1] + 'px'; d.style.width = b[2] + 'px'; d.style.height = b[3] + 'px';
+    });
   }
   function updateGuide() {
     if (!plantPractice) return;
@@ -313,6 +634,7 @@
     var g = practiceGuideTarget();
     var r = g && g.el && g.el.getBoundingClientRect();
     var visible = r && r.width > 0 && r.height > 0 && (!g.scene || g.el.style.visibility !== 'hidden');
+    placeGuideDim(visible && g.tour ? r : null);
     if (guideOn && guideOn !== (visible ? g.el : null)) guideOn.classList.remove('guide-target');
     if (!visible) { guideEl.hidden = true; guideOn = null; return; }
     guideOn = g.el;
@@ -352,6 +674,7 @@
         // smaller things on top: a plate on a table, a lamp on a rug must win the hover/click over the furniture under them
         Object.assign(button.style, {left:hit.x+'%',top:hit.y+'%',width:hit.w+'%',height:hit.h+'%',visibility:'visible',
           zIndex:String(Math.max(1, 10000 - Math.round(hit.w * hit.h)))});
+        if (PRACTICE_VISITS.indexOf(hit.id) !== -1) renderPracticeDrones();
         return;
       }
       if (hit && hit.type === 'practice_failed') { setStatus('The practice room could not load. Please refresh and try again.',true); return; }
@@ -367,21 +690,44 @@
     var layer = document.createElement('div');
     layer.id = 'plant-targets';
     stage.appendChild(layer);
+    var droneLayer = document.createElement('div');
+    droneLayer.id = 'practice-drones';
+    droneLayer.hidden = true;
+    stage.appendChild(droneLayer);
     // the three task items exist before Unity reports positions, so tests and keyboard users can reach them
     ['plant','brown_table','lamp'].forEach(function (id) { addPracticeTarget(layer, id); });
-    $('practice-pop-ok').addEventListener('click', closePracticeMessage);
     startCheckpoint({trial_id:'plant-practice', checkpoint_id:'practice', entities:{}});
+    // which practice this participant gets follows only the assigned drone count: 0 -> no drones, 1..7 -> the drone practice
+    if (studyLog) studyLog.record('tutorial_kind', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
     renderDone([]);
     // welcome popup -> tour of the four areas -> the task -> practice 1 with the pointer
     setLocked(true);
-    practiceMessage('Welcome! First, a short practice shows you how this screen works. Are you ready to start?', { ok: 'I\u2019m ready', then: function () {
+    var drones = assignedDrones();
+    practiceMessage(TUTORIAL_TASK, { title: 'Your Task (practice)', flow: true, ok: 'Next' });
+    if (drones) practiceMessage(DRONE_TEXT + '\n\nExample: 3 drones are the robot\u2019s next 3 visits. Two drones fly to the same table and become one marker \u00d72. The robot may visit more places after these.',
+      { title: 'Drones', ok: 'Next', demo: true });
+    else practiceMessage(NO_DRONE_TEXT, { title: 'Your condition', ok: 'Next' });
+    practiceMessage('First, a guided practice: the robot will move the plant to the brown table. Yellow tips show you each step. Then you will practice once on your own.', {
+      blocks: [
+        { kv: [['Robot\u2019s goal', 'Move the **plant** to the **brown table**.'], ['Your job', 'Predict the robot\u2019s actions, with **yellow tips** to guide you.']] },
+        { p: 'After this guided practice, you will practice **once on your own**.' }
+      ], title: 'Practice 1 \u2014 Guided', ok: 'I\u2019m ready', then: function () {
       startGuideTour([
-        { el: area, text: 'This is the room where the robot works. Hover over a thing to see its name. Click it to put it in your plan.' },
-        { el: $('done-area'), text: 'The robot has done so far: the steps the robot has already finished. It is empty because the robot has not started yet.' },
-        { el: $('plan-box') || $('timeline-area'), text: 'Your plan: here you enter the steps you think the robot will do. Pick an action, then fill its blank: click the object in the room, or type its name in the blank to search. Press Submit when you are done.' },
-        { el: $('replay-bar'), text: 'Timeline: once the robot has moved, press \u25b6 or drag this bar to rewind and watch what it did.' }
+        { el: area, text: 'This is the room where the robot works. Hover over a thing to see its name. Click it to use it in your prediction.' },
+        { el: function () { var l = $('practice-drones'); return l && !l.hidden && l.firstChild ? area : null; },
+          text: 'The drones in the room fly to locations the robot plans to visit (one drone per visit). They do not show actions or their order, and the robot may do more than they show.' },
+        { el: $('done-area'), text: 'Actual Robot Actions: the actions the robot has really completed. It is empty because the robot has not started yet.' },
+        { el: $('plan-box') || $('timeline-area'), text: 'Action Builder (Your Prediction): your guesses about the robot\u2019s future actions. Pick an action, then fill its blank: click the object in the room, or type its name to search. Your prediction does not control the robot.' },
+        { el: $('replay-bar'), text: 'Timeline: once the robot has moved, press \u25b6 or drag this bar to replay what it already did.' },
+        { el: function () { return $('help-btn'); }, text: 'Help: press ? at any time to see the instructions again. It does not change your prediction.' }
       ], function () {
-        practiceMessage('Your task: move the plant to the brown table. Build your plan and submit it.', { ok: 'Start' });
+        practiceMessage('Practice 1: predict how the robot moves the plant to the brown table. Follow the yellow tips, then submit and watch.', {
+          blocks: [
+            { kv: [['Robot\u2019s goal', 'Move the **plant** to the **brown table**.'], ['Your job', 'Predict the robot\u2019s actions, step by step.']] },
+            { ol: ['Follow the **yellow tips** to add actions and choose their objects.',
+                   'Try **moving** a card and **removing** a card.',
+                   'Press **Submit**, then **watch** what the robot does.'] }
+          ], title: 'Practice 1 \u2014 Guided', ok: 'Start' });
       }, 'Read the yellow tips and click Next.');
     } });
     setInterval(updateGuide, 250);   // follows Unity positions, scrolling, popups and the confirm box
@@ -534,8 +880,12 @@
     if (!editable() || confirmOpen || $('submit-btn').disabled) return;
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     confirmOpen = true;
-    var n = slots.length;
-    $('confirm-count').textContent = 'Your plan has ' + n + (n === 1 ? ' step.' : ' steps.');
+    var n = slots.length, miss = missingFields();
+    $('confirm-count').textContent = n === 0 ? 'Your prediction is empty. Submit without any predicted actions?' : 'Your prediction has ' + n + (n === 1 ? ' step.' : ' steps.') +
+      (miss.length ? ' ' + miss.map(missingText).join('; ') + ' \u2014 not selected yet (it is saved as unspecified).' : '');
+    document.querySelectorAll('#timeline .step-row').forEach(function (row, i) {
+      row.classList.toggle('missing', miss.some(function (m) { return m.index === i; }));
+    });
     $('confirm').hidden = false;
     $('panel').inert = true;   // nothing behind the dialog (cards, Unity) can be clicked or focused
     if (studyLog) studyLog.record('submit_confirm_open', {steps: n});
@@ -570,10 +920,18 @@
     var submittedUtc = new Date().toISOString();
     submitted = true;
     metrics.total_ms = Math.round(performance.now() - t0);
+    metrics.response_time_ms = metrics.total_ms;   // prediction-editing time: from dismissing the checkpoint instruction to Submit
+    metrics.checkpoint_total_ms = metrics.response_time_ms + (metrics.instructions_ms || 0);   // incl. the instruction popups
+    metrics.cards_removed = metrics.delete_count;
+    metrics.cards_reordered = metrics.move_count;
     if (studyLog) Object.assign(metrics, studyLog.submit(buildResponse()));
     closePicker();
     metrics.response_vocabulary_version = vocab.response_vocabulary_version || 'legacy';
     var response = buildResponse();
+    if (unity && !tutorialMode) {
+      checkpointSubmissions[unity.cp.index] = JSON.parse(JSON.stringify(slots));
+      metrics.final_prediction = JSON.parse(JSON.stringify(slots));
+    }
     render();   // 제출 후 잠금 상태 반영 (Submit 비활성화, Toolbox 흐리게)
     showDebug(response);
     if (unity) {
@@ -714,10 +1072,19 @@
     if (typeof d.scene_aspect === 'number' && d.scene_aspect > 0.4 && d.scene_aspect < 3) {
       $('panel').style.setProperty('--unity-aspect', String(d.scene_aspect));   // #panel: the grid columns need it too
     }
+    // the assignment must be what Unity really runs: drones and (new builds) the kitchen scene
+    var q = new URLSearchParams(location.search), wantScene = q.get('scene'), wantDrones = Number(q.get('drones'));
+    var sceneName = { '1': 'CoffeeKitchen_v1', '2': 'CoffeeKitchen_v2' }[wantScene];
+    if (d.drone_count !== wantDrones || (sceneName && typeof d.scene === 'string' && d.scene !== sceneName)) {
+      onUnityError('assignment mismatch (drones ' + d.drone_count + '/' + wantDrones + ', scene ' + d.scene + '/' + sceneName + ')');
+      return;
+    }
     unity.variant_id = d.variant_id;
     unity.drone_count = d.drone_count;
     sendToParent({
       type: 'unity_ready',
+      scene: typeof d.scene === 'string' ? d.scene : null,   // null = old build (does not report its scene)
+      scene_requested: wantScene,
       trial_id: unity.pid,
       variant_id: d.variant_id,
       drone_count: d.drone_count,
@@ -738,7 +1105,7 @@
     if (d.index <= unity.lastIndex) return;   // 중복/되돌아간 체크포인트는 무시
     unity.lastIndex = d.index;
     replayRecording(false);
-    replayMark('robot stopped (prediction ' + d.index + ')', 'checkpoint');
+    replayMark('Checkpoint ' + d.index, 'checkpoint');
     unity.cp = {
       index: d.index,
       total: d.total,
@@ -752,15 +1119,34 @@
       utc: d.utc
     };
     if (studyLog) studyLog.record('unity_checkpoint', d);
-    // main study: the plan is cleared at every stop (carryOverPlan false). The UI tutorial keeps it: its step 8 practises deleting a step.
-    var keep = (config.carryOverPlan !== false || tutorialMode) && d.index > 1 && slots.length > 0;
-    startTrial(unity.maxSteps, keep);
+    // main study: every checkpoint starts with an EMPTY prediction; "Restore Previous Prediction" brings back the last
+    // submitted one (researcher request 2026-11-30). The UI tutorial keeps its plan: its step 8 practises deleting a step.
+    var previous = checkpointSubmissions[d.index - 1] || [];
+    startTrial(unity.maxSteps, tutorialMode && d.index > 1);
+    metrics.previous_prediction = JSON.parse(JSON.stringify(previous));
+    metrics.initial_cards = JSON.parse(JSON.stringify(slots));
+    $('restore-previous').hidden = d.index === 1 || tutorialMode;
+    $('previous-submission').hidden = d.index === 1 || tutorialMode;
+    $('previous-submission').open = false;
+    closeClearPop();
+    $('previous-cards').replaceChildren();
+    previous.forEach(function (card) {
+      var li = document.createElement('li');
+      li.textContent = [card.verb].concat(Object.keys(card.params || {}).map(function (key) {
+        return card.params[key] ? labelFor(card.params[key]) : '(unspecified)';
+      })).join(' — ');
+      $('previous-cards').appendChild(li);
+    });
     // 공변량: 보여 준 드론(방문) 수와 그중 서로 다른 장소 수
     var places = Array.isArray(d.drone_places_shown) ? d.drone_places_shown : [];
     // drones_shown counts represented visits; visible_marker_count counts actually visible drone markers.
     metrics.drones_shown = typeof d.drones_shown === 'number' ? d.drones_shown : null;
     metrics.visible_marker_count = typeof d.visible_marker_count === 'number' ? d.visible_marker_count : null;
     metrics.visits_shown = places.length;
+    metrics.checkpoint_id = 'cp' + d.index;
+    metrics.robot_step_index = d.robot_step_index;
+    metrics.visible_drone_count = metrics.visible_marker_count;
+    metrics.represented_future_visits = metrics.drones_shown;
     metrics.distinct_places_shown = places.filter(function (p, i) { return places.indexOf(p) === i; }).length;
     metrics.steps_done_count = renderDone(d.steps_done);
     closePicker();
@@ -768,16 +1154,29 @@
     if (dbg) dbg.remove();
     setLocked(false);
     render();
-    var stopped = 'The robot stopped. ';
-    // 드론이 있을 때만: 드론이 다음 장소의 힌트라는 안내를 덧붙인다 (드론 0대면 생략)
-    var shownDrones = typeof d.drones_shown === 'number' ? d.drones_shown : unity.drone_count;
-    var droneHint = shownDrones > 0 ? ' The DRONES give you hints about where the robot goes next.' : '';
-    setStatus(keep
-      ? stopped + 'What will the robot do next? Feel free to use any actions that are applicable, or delete anything that is not applicable anymore. Then submit.' + droneHint
-      : d.index === 1
-        ? stopped + 'Enter your first prediction of its WHOLE plan, from the very first step, then submit.' + droneHint
-        : 'Predict and enter the steps you think the robot will do NEXT, from where it is now, then submit.');
     $('status-bar').dataset.checkpoint = String(d.index);
+    $('submit-btn').textContent = d.index === 1 ? 'Submit Prediction' : 'Submit Updated Prediction';
+    if (tutorialMode || plantPractice) {
+      setStatus(CP_INSTRUCTIONS[d.index] ? CP_INSTRUCTIONS[d.index].short : 'Predict the robot\u2019s future actions in order, then submit.');
+    } else {
+      // editing (and response_time_ms) starts when the instruction is dismissed; instruction_modal_ms = time on the modal
+      setLocked(true);
+      var openedAt = performance.now();
+      var startEditing = function () {
+        t0 = performance.now();
+        metrics.editing_started_at = new Date().toISOString();
+        metrics.instructions_ms = Math.round(t0 - openedAt);
+        setLocked(false);
+        render();
+      };
+      if (d.index === 1) {
+        practiceMessage(EXPERIMENT_TASK, { title: 'Your Task', flow: true, ok: 'Next' });
+        practiceMessage(unity.drone_count > 0 ? DRONE_TEXT : NO_DRONE_TEXT,
+          { title: unity.drone_count > 0 ? 'Drones' : 'No drones in your condition', ok: 'Next', then: function () {
+            showCheckpointInstruction(1, startEditing);
+          } });
+      } else showCheckpointInstruction(d.index, startEditing);
+    }
     tutorialEvent('checkpoint:' + d.index);   // 번호는 화면에 보이지 않는다 (테스트용 표식)
   }
 
@@ -897,6 +1296,7 @@
       .replace(/\s+/g, ' ').replace(/\b([\w ]+?) \1\b/g, '$1').trim());   // "Grab Pot Pot" -> "Grab Pot"
   }
 
+
   function onUnityComplete(d) {
     if (unity.completeSeen) return;
     unity.completeSeen = true;
@@ -921,7 +1321,8 @@
     $('panel').hidden = false;
     setLocked(true);
     render();   // 로딩 중에도 (잠긴 채로) 타임라인과 타일이 보이도록
-    var pairOk = tutorialMode ? (variant === 'T1' && drones === '0') : (/^[0-7]$/.test(drones) && /^[LS][1-4]$/.test(variant));
+    var scene = q.get('scene');   // kitchen scene: '1' = CoffeeKitchen_v1, '2' = CoffeeKitchen_v2; missing = Unity's first scene (old links)
+    var pairOk = tutorialMode ? (variant === 'T1' && drones === '0') : (/^[0-7]$/.test(drones) && /^[LS][1-4]$/.test(variant) && (scene === null || /^[12]$/.test(scene)));
     if (!pairOk) {
       sendToParent({ type: 'unity_error', trial_id: pid, message: 'invalid drones/variant parameters' });
       setStatus('Setup error: invalid study parameters.', true);
@@ -934,6 +1335,7 @@
     url.searchParams.set('host', location.origin);
     url.searchParams.set('v', BUILD_V);   // new Unity build -> new URLs, so browsers never mix cached old and new build files
     if (/^\d+$/.test(q.get('layout') || '')) url.searchParams.set('layout', q.get('layout'));
+    if (scene && !tutorialMode) url.searchParams.set('scene', scene);
 
     var frame = document.createElement('iframe');
     frame.title = 'Robot simulation';
@@ -1064,9 +1466,11 @@
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', JSON.stringify({ from: 'slot', index: index }));
       dragKind = 'slot';
+      // an open search list (portal) would cover the drop gaps: hide it while dragging (it is rebuilt by the next render)
+      document.querySelectorAll('.slot-search-portal').forEach(function (menu) { menu.style.display = 'none'; });
       setTimeout(function () { card.classList.add('dragging'); }, 0);
     });
-    card.addEventListener('dragend', function () { card.classList.remove('dragging'); clearDropMarks(); });
+    card.addEventListener('dragend', function () { card.classList.remove('dragging'); dragKind = null; clearDropMarks(); });
   }
 
   // Board mode: the gap where a dragged card / action will land is shown as a bar (class drop-before / drop-after)
@@ -1074,6 +1478,7 @@
     document.querySelectorAll('#timeline .drop-before, #timeline .drop-after, #timeline .over').forEach(function (el) {
       el.classList.remove('drop-before', 'drop-after', 'over');
     });
+    if (!dragKind) { dropGap = null; dropMids = null; }
   }
 
   function makeRemoveBtn(index) {
@@ -1141,6 +1546,7 @@
     if (!editable() || isFull() || !verbsById[verbId]) return;
     markFirstDrag();
     slots.push(newItem(verbId));
+    metrics.cards_added++;
     render();
     scrollTimelineToEnd();
   }
@@ -1174,13 +1580,42 @@
     render();
   }
 
-  // 타임라인 빈 곳에 놓기: Toolbox 카드만 맨 뒤에 추가
+  // Board: while a card or an action is dragged anywhere over the list, the nearest gap (by pointer height) is marked with a bar
+  // and a placeholder space; near the top/bottom edge the list scrolls. Returns the gap number (0 = before the first card).
+  // The card middles are measured once per drag (before any gap opens), so the opening gap does not move the targets.
+  var dropGap = null, dropMids = null;
+  function boardDragOver(e) {
+    if (inputMode !== 'board' || dragKind === 'tile' || !dragKind) return;
+    e.preventDefault();
+    var tl = $('timeline'), rows = Array.prototype.slice.call(tl.querySelectorAll('.slot:not(.empty)'));
+    if (!dropMids || dropMids.length !== rows.length) {
+      clearDropMarks();
+      dropMids = rows.map(function (row) { var rr = row.getBoundingClientRect(); return rr.top + rr.height / 2 + tl.scrollTop; });
+    }
+    var y = e.clientY + tl.scrollTop, gap = rows.length;
+    for (var i = 0; i < dropMids.length; i++) if (y < dropMids[i]) { gap = i; break; }
+    if (gap !== dropGap) {
+      clearDropMarks();
+      dropGap = gap;
+      if (gap < rows.length) rows[gap].classList.add('drop-before');
+      else if (rows.length) rows[rows.length - 1].classList.add('drop-after');
+    }
+    var box = tl.getBoundingClientRect(), edge = 36;
+    if (e.clientY < box.top + edge) tl.scrollTop -= 14;
+    else if (e.clientY > box.bottom - edge) tl.scrollTop += 14;
+  }
   function onDropTimeline(e) {
     e.preventDefault();
+    var gap = dropGap;
+    dropGap = null; dropMids = null;
     clearDropMarks();
     dragKind = null;
     var data = readDrag(e);
-    if (data && data.from === 'slot' && inputMode === 'board' && editable()) moveCard(data.index, slots.length);   // empty area below the cards = the end
+    if (inputMode === 'board' && data && editable() && (data.from === 'slot' || data.from === 'verb')) {
+      if (gap === null) gap = slots.length;
+      if (data.from === 'slot') moveCard(data.index, gap); else addVerbStep(data.id, gap);
+      return;
+    }
     if (data && data.from === 'toolbox' && inputMode === 'dropdown') addCard(data.verb);
     if (data && data.from === 'verb' && inputMode === 'board') addVerbStep(data.id);
     if (data && data.from === 'tile' && inputMode === 'board') fillFromTile(data.id);
@@ -1226,6 +1661,7 @@
       renderPicker();
     } else {
       slots.push({ verb: picker.verb, params: picker.values });
+      metrics.cards_added++;
       closePicker();
       render();
       scrollTimelineToEnd();
@@ -1380,27 +1816,24 @@
       slot.dataset.len = g.len;
       slot.appendChild(buildBoardCard(g, gi));
       slot.addEventListener('dragover', function (e) {
+        // cards and actions: handled by the whole list (nearest gap, see boardDragOver); a picture fills the current blank
+        if (dragKind !== 'tile') return;
         e.preventDefault();
         clearDropMarks();
-        // a picture fills the current blank (no gap); cards and actions show the gap they will land in
-        if (dragKind === 'tile') slot.classList.add('over');
-        else slot.classList.add(dropHalf(slot, e) === 'after' ? 'drop-after' : 'drop-before');
+        slot.classList.add('over');
       });
       slot.addEventListener('dragleave', function (e) {
         if (e.relatedTarget && slot.contains(e.relatedTarget)) return;
         slot.classList.remove('over', 'drop-before', 'drop-after');
       });
       slot.addEventListener('drop', function (e) {
+        if (dragKind !== 'tile') return;   // the list's drop handler places cards/actions in the marked gap
         e.preventDefault();
         e.stopPropagation();
-        var at = g.start + (dropHalf(slot, e) === 'after' ? g.len : 0);
         clearDropMarks();
         dragKind = null;
         var data = readDrag(e);
-        if (!editable() || !data) return;
-        if (data.from === 'slot') moveCard(data.index, at);
-        else if (data.from === 'verb') addVerbStep(data.id, at);
-        else if (data.from === 'tile') fillFromTile(data.id);
+        if (editable() && data && data.from === 'tile') fillFromTile(data.id);
       });
       tl.appendChild(slot);
     });
@@ -1498,6 +1931,7 @@
     }
     if (at === undefined || at > slots.length) at = slots.length;
     slots.splice(at, 0, newStep(verbId));
+    metrics.cards_added++;
     activeSlot = { index: at, param: firstEmpty(at) };
     popIndex = at;
     render();
@@ -1575,6 +2009,14 @@
     });
     return out;
   }
+  // Physical availability (kitchen search pill only): things that only exist after a step made them are listed once that
+  // step has happened (the robot's ACTUAL, already observed steps). The search inside a step (prediction) always lists
+  // everything, so future objects can still be predicted and the list never hints at the plan.
+  var PRODUCED_BY = { grounds: 'Turn on|grinder', coffee: 'Turn on|maker' };
+  function existsNow(id) {
+    var k = PRODUCED_BY[conceptKey(id)];
+    return !k || doneShown.indexOf(k) !== -1;
+  }
   function searchMatches(q) {
     q = q.trim().toLowerCase();
     if (q.length < 2) return [];
@@ -1650,7 +2092,7 @@
     var q = $('find-input').value, target = currentTarget();
     list.textContent = '';
     if (!find.open) return;
-    var hits = q.trim().length >= 2 ? searchMatches(q) : [];
+    var hits = q.trim().length >= 2 ? searchMatches(q).filter(function (e) { return existsNow(e.id); }) : [];
     var note = document.createElement('li');
     note.className = 'find-note';
     if (!target) note.textContent = 'First choose an action below.';
@@ -1696,8 +2138,8 @@
         '<div class="find-panel"><ul id="find-results" role="listbox"></ul>' +
         '<div class="find-row"><input id="find-input" type="text" autocomplete="off" spellcheck="false" maxlength="40" aria-label="Search by name">' +
         '<button type="button" id="find-close" aria-label="Close">&times;</button></div></div>';
-      box.querySelector('#find-open').textContent = "Can't find it in the scene? Search by name";
-      box.querySelector('#find-input').placeholder = 'Type an item or place…';
+      box.querySelector('#find-open').textContent = 'Search by name';
+      box.querySelector('#find-input').placeholder = 'Objects in the kitchen now…';
       box.querySelector('#find-open').addEventListener('click', openFind);
       box.querySelector('#find-close').addEventListener('click', closeFind);
       var input = box.querySelector('#find-input');
@@ -1725,7 +2167,7 @@
       });
     }
     if (box.parentNode !== $('unity-area')) $('unity-area').appendChild(box);   // floats over the bottom-right corner of the scene
-    box.hidden = !pickInUnity() || plantPractice;   // practice: only the search box in the step's blank
+    box.hidden = true;   // removed at the researcher's request (2026-11-30): every blank has its own search box
     box.classList.toggle('open', find.open);
     $('find-open').disabled = !editable();
     if (!editable() && find.open) closeFind();
@@ -1746,7 +2188,7 @@
       controlInput = document.createElement('input');
       controlInput.type = 'search';
       controlInput.className = 'slot-btn slot-inline-search active';
-      controlInput.placeholder = 'Search…';
+      controlInput.placeholder = 'Search by name\u2026';
       controlInput.setAttribute('aria-label', 'Search ' + param.label + ' by name');
       controlInput.autocomplete = 'off';
     } else {
@@ -1916,12 +2358,14 @@
     });
     var target = currentTarget();
     var inUnity = pickInUnity();
-    var where = inUnity ? 'click an object in the simulation' : 'tap a picture';
+    var where = inUnity ? 'click an object in the kitchen or search by name' : 'tap a picture';
     if ($('places-prompt').classList.contains('pick-warn')) { /* 잠깐 경고를 보여 주는 중 */ }
     else $('places-prompt').textContent = !slots.length
       ? 'First choose an action below, then ' + where + ' to fill it in.'
       : target
-        ? (inUnity ? 'Click an object in the simulation for step ' : 'Tap a picture for step ') + (target.index + 1) + ' (' + verbsById[slots[target.index].verb].label + ')' + (inUnity ? '.' : ', or drag it onto a blank.')
+        ? 'Step ' + (target.index + 1) + ' (' + verbsById[slots[target.index].verb].label + '): which ' + paramOf(target.index, target.param).label + '? ' +
+          (inUnity ? 'Click an object in the kitchen or search by name. Some objects may become available later in the robot\u2019s task. You can still select them when predicting future actions.'
+                   : 'Tap a picture, drag it onto a blank, or search by name.')
         : insertAfter !== null
           ? 'The next action will be added after step ' + (insertAfter + 1) + '. Click + again to add at the end.'
           : false
@@ -1984,6 +2428,11 @@
     var box = document.createElement('div');
     box.id = 'plan-box';
     $('timeline-area').insertBefore(box, $('timeline'));
+    var planNote = document.createElement('p');
+    planNote.className = 'section-note';
+    planNote.id = 'plan-note';
+    planNote.textContent = 'These are your guesses about the robot\u2019s future actions. Your prediction does not control the robot.';
+    box.appendChild(planNote);
     box.appendChild($('timeline'));
     box.appendChild(bar);
   }
@@ -1997,6 +2446,7 @@
     markFirstDrag();
     metrics.param_change_count++;   // 타일을 고른 횟수
     slots.push({ verb: 'move_to', params: { location: id } });
+    metrics.cards_added++;
     render();
     scrollTimelineToEnd();
   }
@@ -2039,8 +2489,34 @@
     var note = isFinite(maxSteps)
       ? slots.length + ' / ' + maxSteps + (isFull() ? ' - limit reached' : '')
       : slots.length + unit + (slots.length === 1 ? '' : 's');
-    if (incomplete) note += ' \u00b7 ' + incomplete + ' to finish';
+    var miss = missingFields();
+    if (miss.length) note += ' \u00b7 step ' + (miss[0].index + 1) + ': ' + miss[0].param + ' missing';
     $('limit-note').textContent = note;
+  }
+
+  // "Step 4 (Grab): object missing" for every card with an empty field (in order)
+  function missingFields() {
+    var out = [];
+    slots.forEach(function (item, i) {
+      var v = verbsById[item.verb];
+      if (!v) return;
+      v.params.forEach(function (p) { if (!item.params[p.name]) out.push({ index: i, verb: v.label, param: p.label }); });
+    });
+    return out;
+  }
+  function missingText(m) { return 'Step ' + (m.index + 1) + ' (' + m.verb + '): choose the ' + m.param; }
+  function updateSubmitNote() {
+    var note = $('submit-why');
+    if (!note) return;
+    var miss = missingFields(), text = '';
+    if (editable()) {
+      if ($('submit-btn').disabled && miss.length) text = 'To submit, complete the missing selection: ' + missingText(miss[0]) + '.';
+      else if (miss.length) text = missingText(miss[0]) + (miss.length > 1 ? ' (and ' + (miss.length - 1) + ' more)' : '') + '. You can complete it or submit as it is.';
+      else if (!slots.length) text = 'Your prediction is empty. Add the actions you expect, or submit an empty prediction.';
+      else text = 'Your prediction has ' + slots.length + (slots.length === 1 ? ' action' : ' actions') + '. A short prediction is fine.';
+    }
+    note.textContent = text;
+    note.classList.toggle('warn', !!miss.length && editable());
   }
 
   function isItemComplete(item) {
@@ -2124,6 +2600,7 @@
     ghost.appendChild(inner);
     ghost.addEventListener('click', pulseVerbBar);
     ghost.addEventListener('dragover', function (e) {
+      if (inputMode === 'board' && dragKind !== 'tile') return;   // board: the list marks the nearest gap
       e.preventDefault();
       clearDropMarks();
       ghost.classList.add(dragKind === 'tile' ? 'over' : 'drop-before');
@@ -2133,6 +2610,7 @@
       ghost.classList.remove('over', 'drop-before');
     });
     ghost.addEventListener('drop', function (e) {
+      if (inputMode === 'board' && dragKind !== 'tile') return;
       e.preventDefault();
       e.stopPropagation();
       clearDropMarks();
@@ -2162,7 +2640,10 @@
   }
 
   function updateSubmit() {
-    $('submit-btn').disabled = !editable() || (config.requireComplete ? !isComplete() : false);
+    $('submit-btn').disabled = !editable() || (((plantPractice && practiceCP === 1) || tutorialMode) && config.requireComplete && !isComplete());
+    updateSubmitNote();
+    $('clear-prediction').disabled = !editable() || !slots.length;
+    $('restore-previous').disabled = !editable();
   }
 
   // ---------- 초기화 ----------
@@ -2197,7 +2678,7 @@
     inputMode = MODES.indexOf(mode) !== -1 ? mode : 'tiles';
     $('panel').classList.add('mode-' + inputMode);
     if (inputMode === 'board') {
-      $('timeline-title').textContent = 'Your Plan';
+      $('timeline-title').textContent = 'Your Prediction \u2014 Future Actions';
       renderVerbBar();
       $('places').hidden = false;
     }
@@ -2208,7 +2689,37 @@
       $('places').hidden = false;
     }
 
+    $('help-btn').hidden = false;
     $('submit-btn').addEventListener('click', openConfirm);
+    $('practice-pop-ok').addEventListener('click', closePracticeMessage);
+    function replacePrediction(cards, counter) {
+      if (!editable()) return;
+      if (counter === 'clear_all_count') metrics.delete_count += slots.length;
+      slots = JSON.parse(JSON.stringify(cards));
+      metrics[counter]++;
+      activeSlot = null;
+      closePicker();
+      closeClearPop();
+      if (studyLog) studyLog.record(counter, { cards: buildResponse() });
+      render();
+    }
+    $('restore-previous').addEventListener('click', function () {
+      replacePrediction(metrics.previous_prediction || [], 'restore_previous_count');
+    });
+    $('clear-prediction').addEventListener('click', function () {
+      if (!editable() || !slots.length) return;
+      $('clear-pop').hidden = false;
+      $('panel').inert = true;
+      $('clear-cancel').focus();
+    });
+    $('clear-yes').addEventListener('click', function () { replacePrediction([], 'clear_all_count'); });
+    $('clear-cancel').addEventListener('click', closeClearPop);
+    $('clear-x').addEventListener('click', closeClearPop);
+    $('clear-pop').addEventListener('keydown', function (e) { if (e.key === 'Escape') closeClearPop(); });
+    $('help-btn').addEventListener('click', openHelp);
+    $('help-x').addEventListener('click', closeHelp);
+    $('help-backdrop').addEventListener('click', closeHelp);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('help-pop').hidden) closeHelp(); });
     $('confirm-yes').addEventListener('click', confirmSubmit);
     $('confirm-back').addEventListener('click', function () { closeConfirm(true); });
     $('undo-btn').addEventListener('click', undo);
@@ -2237,7 +2748,9 @@
     $('toolbox').addEventListener('click', countClick, true);
     $('timeline-area').addEventListener('click', countClick, true);
     var tl = $('timeline');
-    tl.addEventListener('dragover', function (e) { e.preventDefault(); });
+    tl.addEventListener('dragover', function (e) { e.preventDefault(); boardDragOver(e); });
+    tl.addEventListener('dragleave', function (e) { if (e.relatedTarget && !tl.contains(e.relatedTarget)) { clearDropMarks(); dropGap = null; } });
+    $('status-bar').addEventListener('click', reopenInstruction);
     tl.addEventListener('drop', onDropTimeline);
     renderToolbox();
 
@@ -2268,7 +2781,10 @@
   // One instruction at a time (config/tutorial.json "steps"). A step is done when all its "needs" events have happened since it was
   // shown (any order; repeats count separately, e.g. two "move"). Events come from the existing actions (tutorialEvent calls).
   // Submit is only possible at a step that needs "submit". "Show me" appears after hintAfterMs without progress.
-  function tutorialEvent(name) { if (coach) coach.event(name); }
+  function tutorialEvent(name) {
+    if (plantPractice && Object.prototype.hasOwnProperty.call(practiceSkills, name)) practiceSkills[name] = true;
+    if (coach) coach.event(name);
+  }
 
   // tutorial.json "vocabOverlay": adds pool entries and widens EXISTING rules only (never adds a restriction the study does not have)
   function applyVocabOverlay(v, ov) {

@@ -178,6 +178,8 @@
       timer = setInterval(capture, 1000 / FPS);
     }
 
+    update();   // draw the controls right away (the ▶ icon was empty until the robot first moved)
+
     return {
       attach: attach,
       recording: function (on) { rec = !!on; if (on) goLive('robot_moves'); update(); },
@@ -186,7 +188,13 @@
         var m = { frame: Math.max(0, frames.length - 1), label: String(label), kind: kind || 'step' };
         marks.push(m);
         var t = el('button', 'replay-tick ' + m.kind); t.type = 'button';
-        t.title = m.label; t.setAttribute('aria-label', 'Rewind to: ' + m.label);
+        // what the dot means (only past events exist: a dot is added when it happens, never for a later step)
+        var tip = m.kind === 'checkpoint'
+          ? m.label + ': the robot paused here for your prediction. Click to replay from here.'
+          : 'Completed robot action: ' + m.label + '. Click to replay from here.';
+        t.dataset.tip = tip; t.setAttribute('aria-label', tip);
+        t.addEventListener('focus', function () { ticks.classList.add('tip-open'); });
+        t.addEventListener('blur', function () { ticks.classList.remove('tip-open'); });
         t.addEventListener('click', function () { stopPlay(); seek(m.frame, 'tick'); log('replay_seek', { frame: m.frame, tick: m.label }); });
         ticks.appendChild(t);
         update();

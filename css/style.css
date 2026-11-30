@@ -210,7 +210,8 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-
 .mode-board .slot-btn .step-img { width: 24px; height: 24px; }
 .slot-control { position: relative; display: inline-flex; flex-direction: column; align-items: stretch; vertical-align: middle; }
 .slot-inline-search { box-sizing: border-box; width: 260px; max-width: 100%; min-width: 220px; padding: 6px 10px; cursor: text; font-family: inherit; font-size: 13px; font-weight: 600; line-height: 1.35; }
-.mode-board .slot-inline-search { width: 260px; min-width: 220px; }
+.mode-board .slot-inline-search { width: 260px; min-width: 0; }
+.mode-board .slot-control { min-width: 0; max-width: 100%; }
 .slot-inline-search::placeholder { color: var(--ink-soft); opacity: 1; }
 .slot-search-portal { position: fixed; z-index: 10000; box-sizing: border-box; max-width: calc(100vw - 16px); }
 .slot-search-results { display: flex; flex-direction: column; max-height: 220px; overflow: auto; padding: 4px; border: 1px solid var(--ink-soft); border-radius: 7px; background: var(--card); box-shadow: 0 4px 12px rgba(30, 32, 42, .2); }
@@ -540,3 +541,172 @@ body.tutorial #status-bar.error ~ #coach { display: none; }
 #guide .guide-btns .guide-next { border: 0; background: #2b2a33; color: #fff; }
 #guide .guide-btns .guide-back { border: 2px solid #2b2a33; background: transparent; color: #2b2a33; }
 #guide .guide-btns button[hidden] { display: none; }
+
+/* ---------- Post-pilot UX revision (2026-11-25) ---------- */
+/* modal popups: light blur + dim behind; the box stays crisp. Removed smoothly when it closes. */
+#practice-pop { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); transition: background 300ms, backdrop-filter 300ms; }
+#practice-pop.leaving { backdrop-filter: blur(0); -webkit-backdrop-filter: blur(0); }
+.practice-pop-box { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; }
+#practice-pop-title { margin: 0 0 10px; font-size: 19px; line-height: 1.3; }
+#practice-pop-text { white-space: pre-line; font-weight: 500; }
+#practice-pop-flow { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; font-weight: 700; }
+#practice-pop-flow li { padding: 3px 9px; border: 2px solid var(--ink); border-radius: 999px; background: #fff6d6; }
+#practice-pop-flow li + li::before { content: "\2192"; margin: 0 6px 0 -2px; color: var(--ink-soft); }
+#practice-pop-flow li + li { position: relative; }
+/* tour: everything except the explained element is dimmed and blurred (4 panels around it); they also block stray clicks */
+.guide-dim { position: fixed; z-index: 66; background: rgba(43, 42, 51, 0.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.guide-dim[hidden] { display: none; }
+/* the instruction banner (status bar) reopens the full checkpoint instruction */
+#status-bar[data-checkpoint] { cursor: pointer; }
+#status-bar[data-checkpoint]::after { content: "Click to see the full instructions"; display: block; margin-top: 4px; font-size: 11px; font-weight: 600; color: var(--ink-soft); }
+body.modal-open #status-bar::after { visibility: hidden; }
+/* section labels: actual robot actions vs your prediction */
+.section-note { margin: -2px 0 8px; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
+#done-area h2 { color: var(--ink); }
+.sec-icon { display: inline-block; width: 15px; height: 15px; margin-right: 3px; border-radius: 50%; background: var(--ink); color: var(--paper); font-size: 10px; line-height: 15px; text-align: center; vertical-align: 1px; }
+.mode-board #timeline-title::before { content: "?"; display: inline-block; width: 15px; height: 15px; margin-right: 5px; border: 2px dashed var(--ink-soft); border-radius: 50%; font-size: 10px; line-height: 12px; text-align: center; vertical-align: 1px; box-sizing: border-box; }
+#plan-note { margin: 8px 10px 0; }
+/* submit feedback */
+#submit-why { margin: 6px 2px 0; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
+#submit-why:empty { display: none; }
+#submit-why.warn { color: #8a5a00; font-weight: 600; }
+.mode-board #submit-why { grid-area: 9 / -2; }
+.step-row.missing .slot-btn.empty, .step-row.needs-action .slot-btn.empty { box-shadow: 0 0 0 2px #e0a100 inset; }
+/* drag and drop: the dragged card is lifted, the gap it will land in opens up with a bar */
+.board-card.dragging { opacity: 0.75; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25); transform: scale(1.02); }
+.mode-board .slot { transition: padding 120ms ease; }
+.mode-board .slot.drop-before { padding-top: 26px; }
+.mode-board .slot.drop-after { padding-bottom: 26px; }
+.mode-board .slot.drop-before::before, .mode-board .slot.drop-after::after { height: 18px; border: 2px dashed var(--accent); background: rgba(80, 100, 170, 0.12); box-shadow: none; border-radius: 6px; }
+.mode-board .slot.drop-before::before { top: 2px; }
+.mode-board .slot.drop-after::after { bottom: 2px; }
+@media (prefers-reduced-motion: reduce) { .mode-board .slot { transition: none; } .board-card.dragging { transform: none; } }
+/* timeline dots: what each dot is, on hover / keyboard focus / tap (tap focuses the button) */
+#replay-bar .replay-tick::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 220px;
+  padding: 5px 8px; border-radius: 6px; background: #242230; color: #fff; font: 600 12px/1.3 system-ui, sans-serif; white-space: normal; text-align: left;
+  pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 5; }
+#replay-bar .replay-tick:is(:hover, :focus-visible, :focus)::after { opacity: 1; }
+#replay-bar .replay-tick.step { background: #4a5a8c; }
+#replay-bar .replay-tick.checkpoint { width: 12px; height: 12px; border-radius: 3px; }
+.replay-ticks { overflow: visible; }
+/* practice drones (same meaning as in the experiment) */
+#practice-drones { position: absolute; inset: 0; pointer-events: none; z-index: 20001; }
+#practice-drones[hidden] { display: none; }
+.practice-drone { position: absolute; width: 7%; aspect-ratio: 1; transform: translate(-50%, -50%); background: url(../assets/img/drone.png) center / contain no-repeat; image-rendering: pixelated;
+  animation: practice-drone-bob 1.6s ease-in-out infinite; }
+.practice-drone b { position: absolute; right: -30%; top: -20%; min-width: 1.6em; padding: 0 3px; border-radius: 999px; background: #d91a1a; color: #fff; font: 700 12px/1.6 system-ui; text-align: center; }
+@keyframes practice-drone-bob { 50% { margin-top: -4px; } }
+@media (prefers-reduced-motion: reduce) { .practice-drone { animation: none; } #practice-pop, .guide-dim { transition: none; } }
+
+/* ---------- Refinement (2026-11-25, round 3) ---------- */
+/* popups while the robot / drones may move: no blur, no dim, box at the side so the kitchen stays visible */
+/* (replaced 2026-11-30 by the popup policy below: popups no longer move to the side) */
+/* Clear All / Restore Previous: same look as Undo / Redo, with small icons */
+#prediction-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.tool-btn { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink);
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; box-shadow: 1.5px 1.5px 0 var(--ink); }
+.tool-btn svg { width: 14px; height: 14px; flex: none; }
+.tool-btn:hover:not(:disabled) { background: #fff6d6; }
+.tool-btn:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 0.5px 0.5px 0 var(--ink); }
+.tool-btn:disabled { opacity: 0.35; cursor: default; box-shadow: none; }
+.tool-btn[hidden] { display: none; }
+.tool-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#previous-submission summary { font-size: 12px; font-weight: 700; cursor: pointer; }
+/* custom confirmation popup (Clear All) */
+.modal { position: fixed; inset: 0; z-index: 55; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(43, 42, 51, 0.35); }
+.modal[hidden] { display: none; }
+.modal .confirm-box { position: relative; }
+.modal-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; padding: 0; border: 1.5px solid var(--ink); border-radius: 6px; background: var(--card); color: var(--ink);
+  font: 700 18px/1 system-ui, sans-serif; cursor: pointer; }
+.modal-x:hover { background: #fff6d6; }
+.modal-x:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#clear-cancel { background: var(--card); color: var(--ink); }
+#clear-yes.danger { background: #a12626; color: #fff; }
+/* help button (next to the instruction banner) and help popup (over the right column, no blur) */
+#help-btn { width: 30px; height: 30px; padding: 0; border: 2px solid var(--ink); border-radius: 50%; background: #ffd84d; color: var(--ink); font: 800 16px/1 system-ui, sans-serif;
+  cursor: pointer; box-shadow: 2px 2px 0 var(--ink); z-index: 3; }
+#help-btn[hidden] { display: none; }
+#help-btn:hover { background: #ffe680; }
+#help-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mode-board #help-btn { grid-area: 1 / -2; justify-self: end; align-self: start; margin: 8px 8px 0 0; }
+.mode-board #status-bar { padding-right: 46px; }
+#help-pop { position: fixed; z-index: 58; inset: 0; margin: auto; height: fit-content; width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 16px 18px; box-sizing: border-box;
+  border: 2px solid var(--ink); border-radius: 12px; background: var(--card); box-shadow: 4px 4px 0 var(--ink); }
+#help-pop[hidden] { display: none; }
+#help-pop h3 { margin: 0 34px 8px 0; font-size: 18px; }
+#help-pop h4 { margin: 12px 0 4px; font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft); }
+#help-pop p { margin: 0; font-size: 14px; line-height: 1.45; white-space: pre-line; }
+/* drone example (x N): three drones take off; two land on the same place and merge into one marker */
+#practice-pop-demo { position: relative; height: 120px; margin: 0 0 12px; border: 2px dashed var(--ink-soft); border-radius: 10px; background: #f4efe3; overflow: hidden; }
+#practice-pop-demo[hidden] { display: none; }
+.demo-robot, .demo-place { position: absolute; padding: 3px 8px; border: 2px solid var(--ink); border-radius: 6px; background: var(--card); font: 700 12px/1.2 system-ui, sans-serif; }
+.demo-robot { left: 10px; bottom: 10px; }
+.demo-a { left: 200px; top: 66px; } .demo-b { left: 350px; top: 66px; }
+.demo-drone { position: absolute; left: 22px; bottom: 34px; width: 34px; height: 24px; background: url(../assets/img/drone.png) center / contain no-repeat; image-rendering: pixelated; }
+.demo-badge { position: absolute; left: 232px; top: 34px; padding: 0 5px; border-radius: 999px; background: #d91a1a; color: #fff; font: 700 12px/1.6 system-ui; opacity: 0; }
+.d1 { animation: demo-a1 4s ease-in-out infinite; } .d2 { animation: demo-a2 4s ease-in-out infinite; } .d3 { animation: demo-b 4s ease-in-out infinite; }
+.demo-badge { animation: demo-badge 4s ease-in-out infinite; }
+@keyframes demo-a1 { 0%, 8% { transform: translate(0, 0); } 45%, 100% { transform: translate(190px, -30px); } }
+@keyframes demo-a2 { 0%, 18% { transform: translate(0, 0); opacity: 1; } 55% { transform: translate(206px, -30px); opacity: 1; } 62%, 100% { transform: translate(190px, -30px); opacity: 0; } }
+@keyframes demo-b { 0%, 28% { transform: translate(0, 0); } 70%, 100% { transform: translate(335px, -30px); } }
+@keyframes demo-badge { 0%, 60% { opacity: 0; } 66%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .d1, .d2, .d3, .demo-badge { animation: none; }
+  .d1, .d2 { transform: translate(190px, -30px); } .d2 { opacity: 0; } .d3 { transform: translate(335px, -30px); } .demo-badge { opacity: 1; }
+}
+/* practice drones fly in */
+.practice-drone.flying { transition: left 1s ease-in-out, top 1s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .practice-drone.flying { transition: none; } }
+
+/* ---------- Popup policy (2026-11-30; js/app.js applyPopupPolicy) ----------
+   Every popup is centred in the viewport with a dim + light blur behind it. Only tour callouts of the practice that explain
+   one UI element stay anchored to it (#guide.tour). While the participant observes the robot move (.no-blur) there is no
+   blur and no dim, so the movement stays sharp; placement does not change. */
+.popup-backdrop { position: fixed; inset: 0; z-index: 57; background: rgba(43, 42, 51, 0.35); }
+.popup-backdrop[hidden] { display: none; }
+.popup-backdrop, .modal, #confirm { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+#practice-pop.no-blur, .popup-backdrop.no-blur, .modal.no-blur, #confirm.no-blur { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+#practice-pop.no-blur .practice-pop-box { box-shadow: 4px 4px 0 var(--ink), 0 8px 24px rgba(0, 0, 0, 0.18); }
+.modal .confirm-box, #confirm .confirm-box { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
+.guide-dim.pass { pointer-events: none; }
+
+/* Help: one topic at a time (tabs), short readable text, no long scroll */
+#help-pop { width: min(480px, calc(100vw - 24px)); }
+#help-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 34px 12px 0; }
+#help-tabs [role="tab"] { padding: 5px 11px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--card); color: var(--ink);
+  font: 700 13px/1.2 system-ui, sans-serif; cursor: pointer; }
+#help-tabs [role="tab"]:hover { background: #fff6d6; }
+#help-tabs [role="tab"][aria-selected="true"] { background: var(--ink); color: var(--paper, #fff); }
+#help-tabs [role="tab"]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#help-panel { min-height: min(320px, calc(100vh - 200px)); box-sizing: border-box; padding: 12px 14px; border-radius: 10px; background: #faf6ec; }
+#help-pop #help-panel h4 { margin: 0 0 8px; font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--ink); }
+#help-pop #help-panel p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; white-space: normal; }
+#help-panel ul, #help-panel ol { margin: 0 0 8px; padding-left: 20px; font-size: 14px; line-height: 1.5; }
+#help-panel li + li { margin-top: 5px; }
+#help-panel li::marker { color: var(--ink-soft); font-weight: 700; }
+#help-panel strong { font-weight: 800; }
+#help-pop #help-panel .help-note { margin: 10px 0 0; padding: 7px 10px; border-left: 3px solid #e0a100; border-radius: 4px; background: #fff4cf; font-size: 13px; }
+#help-panel > :last-child { margin-bottom: 0; }
+
+/* Add-step verbs: always one row. Chips share the row equally and the text shrinks a little in narrow columns. */
+.mode-board #plan-box #verb-bar, .mode-board #verb-bar { flex-wrap: nowrap; container-type: inline-size; }
+.mode-board #verb-bar .verb-bar-label { flex: none; white-space: nowrap; }
+.mode-board #verb-bar .verb-chip { flex: 1 1 auto; min-width: 0; padding: 5px clamp(4px, 1.6cqi, 12px); white-space: nowrap; text-align: center;
+  font-size: clamp(10.5px, 3cqi, 13px); }
+.mode-board #verb-bar .verb-bar-label { font-size: clamp(10.5px, 2.8cqi, 12px); }
+/* replay ▶: readable even before there is anything to replay (the tour points at it) */
+#replay-bar .replay-play { font-size: 14px; }
+#replay-bar .replay-play:disabled { opacity: 0.7; }
+
+/* popups with structured text (practice 1/2): goal + job rows, lists, a note */
+#practice-pop-text.rich { white-space: normal; font-size: 15px; font-weight: 500; }
+#practice-pop-text.rich p { margin: 0 0 8px; }
+#practice-pop-text.rich ul, #practice-pop-text.rich ol { margin: 0 0 8px; padding-left: 22px; line-height: 1.5; }
+#practice-pop-text.rich li + li { margin-top: 5px; }
+#practice-pop-text.rich li::marker { color: var(--ink-soft); font-weight: 700; }
+#practice-pop-text.rich strong { font-weight: 800; }
+#practice-pop-text.rich > :last-child { margin-bottom: 0; }
+.msg-kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: #f4efe3; }
+.msg-kv dt { font-size: 12px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); padding-top: 2px; }
+.msg-kv dd { margin: 0; font-weight: 600; }
+#practice-pop-text .help-note { margin: 10px 0 0; padding: 7px 10px; border-left: 3px solid #e0a100; border-radius: 4px; background: #fff4cf; font-size: 14px; }
