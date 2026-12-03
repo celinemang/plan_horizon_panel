@@ -714,3 +714,10 @@ body.modal-open #status-bar::after { visibility: hidden; }
 /* hint bubble with an OK button: only the button takes clicks, the cards under the bubble stay usable */
 #guide.tour.ok-hint { pointer-events: none; }
 #guide.tour.ok-hint .guide-btns button { pointer-events: auto; }
+
+/* Persistent reminder that participants should predict every action, not just drone locations. */
+.all-callout { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 8px;
+  background: #fff1c2; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: normal; }
+.all-callout strong { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; letter-spacing: 0.02em; }
+.all-callout .all-icon { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #fff; font: 900 13px/20px system-ui, sans-serif; text-align: center; }
+.all-banner { flex: none; margin: 4px 10px 6px; font-size: 13px; padding: 6px 9px; }

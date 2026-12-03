@@ -268,6 +268,30 @@
     });
     return el;
   }
+  // Keep the reminder visible above the prediction cards. Drone markers show
+  // locations, so they do not limit how many actions participants should predict.
+  function allActionsText(short) {
+    var n = assignedDrones();
+    if (n > 0) {
+      return short
+        ? 'There may be **more steps than the ' + n + (n === 1 ? ' drone' : ' drones') + '** shown. Predict **ALL** of them.'
+        : 'There may be **more steps than the ' + n + (n === 1 ? ' drone' : ' drones') + '** shown. Predict **ALL** the actions you think will happen, including actions beyond those indicated by the drones.';
+    }
+    return 'Predict **ALL** the actions you think the robot will perform.';
+  }
+  function allActionsCallout(short) {
+    var el = document.createElement('p');
+    el.className = 'all-callout all-banner';
+    el.id = 'all-banner';
+    var icon = document.createElement('span');
+    icon.className = 'all-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '!';
+    el.appendChild(icon);
+    el.appendChild(helpInline(document.createElement('span'), allActionsText(short)));
+    el.lastChild.className = 'all-text';
+    return el;
+  }
   function helpBlocks(panel, blocks) {
     blocks.forEach(function (b) {
       if (b.p) panel.appendChild(helpInline(document.createElement('p'), b.p));
@@ -2495,6 +2519,7 @@
     planNote.id = 'plan-note';
     planNote.textContent = 'These are your guesses about the robot\u2019s future actions. Your prediction does not control the robot.';
     box.appendChild(planNote);
+    box.appendChild(allActionsCallout(true));
     box.appendChild($('timeline'));
     box.appendChild(bar);
   }
