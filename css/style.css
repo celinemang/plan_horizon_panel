@@ -45,6 +45,17 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-
 #status-bar { padding: 10px 14px; border: 2px solid var(--ink); border-radius: 4px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; }
 #status-bar.error { border-color: #a12626; background: #fbe9e7; color: #7a1a1a; }
 
+/* After the robot finishes, point participants to the Qualtrics Next Page button. */
+.completion-overlay { position: fixed; inset: 0; z-index: 100000; display: grid; place-items: center; padding: 20px;
+  background: rgba(43, 42, 51, 0.58); }
+.completion-dialog { width: min(460px, calc(100vw - 32px)); padding: 24px 26px; border: 3px solid var(--ink); border-radius: 14px;
+  background: var(--panel); color: var(--ink); box-shadow: 5px 5px 0 var(--ink); text-align: center; }
+.completion-dialog h2 { margin: 0 0 10px; font-size: 20px; letter-spacing: 0; text-transform: none; }
+.completion-dialog p { margin: 0 0 18px; font-size: 16px; line-height: 1.5; }
+.completion-close { min-width: 110px; padding: 9px 18px; border: 2px solid var(--ink); border-radius: 8px; background: var(--accent);
+  color: #fff; font: 700 15px system-ui, sans-serif; cursor: pointer; box-shadow: 2px 2px 0 var(--ink); }
+.completion-close:focus-visible { outline: 3px solid #e0a100; outline-offset: 3px; }
+
 #timeline-area { padding: 14px; }
 #toolbox.locked, #timeline-area.locked { opacity: 0.5; pointer-events: none; }
 .area-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 12px; }
