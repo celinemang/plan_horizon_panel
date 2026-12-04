@@ -714,7 +714,7 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 27,
+      "n_steps": 31,
       "n_distinct_places": 7,
       "n_moves": 10,
       "steps": [
@@ -920,6 +920,23 @@
         {
           "i": 25,
           "place": "cream",
+          "verb": "Place",
+          "args": [
+            "mug",
+            "counter"
+          ]
+        },
+        {
+          "i": 26,
+          "place": "cream",
+          "verb": "Grab",
+          "args": [
+            "cream"
+          ]
+        },
+        {
+          "i": 27,
+          "place": "cream",
           "verb": "Pour",
           "args": [
             "cream",
@@ -927,7 +944,24 @@
           ]
         },
         {
-          "i": 26,
+          "i": 28,
+          "place": "cream",
+          "verb": "Place",
+          "args": [
+            "cream",
+            "cream"
+          ]
+        },
+        {
+          "i": 29,
+          "place": "cream",
+          "verb": "Grab",
+          "args": [
+            "mug"
+          ]
+        },
+        {
+          "i": 30,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -935,7 +969,7 @@
           ]
         },
         {
-          "i": 27,
+          "i": 31,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -944,7 +978,7 @@
           ]
         }
       ],
-      "plan_id": "L1_cream_v2"
+      "plan_id": "L1_cream_onehand_v3"
     },
     {
       "id": "L2",
