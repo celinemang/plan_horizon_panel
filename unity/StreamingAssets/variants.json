@@ -714,9 +714,9 @@
         "sugar": false,
         "delivery": "person"
       },
-      "n_steps": 31,
-      "n_distinct_places": 7,
-      "n_moves": 10,
+      "n_steps": 33,
+      "n_distinct_places": 8,
+      "n_moves": 14,
       "steps": [
         {
           "i": 1,
@@ -852,6 +852,23 @@
         },
         {
           "i": 17,
+          "place": "table",
+          "verb": "Move to",
+          "args": [
+            "table"
+          ]
+        },
+        {
+          "i": 18,
+          "place": "table",
+          "verb": "Place",
+          "args": [
+            "mug",
+            "table"
+          ]
+        },
+        {
+          "i": 19,
           "place": "maker",
           "verb": "Move to",
           "args": [
@@ -859,16 +876,7 @@
           ]
         },
         {
-          "i": 18,
-          "place": "maker",
-          "verb": "Place",
-          "args": [
-            "mug",
-            "counter"
-          ]
-        },
-        {
-          "i": 19,
+          "i": 20,
           "place": "maker",
           "verb": "Turn on",
           "args": [
@@ -876,7 +884,7 @@
           ]
         },
         {
-          "i": 20,
+          "i": 21,
           "place": "maker",
           "verb": "Grab",
           "args": [
@@ -884,8 +892,16 @@
           ]
         },
         {
-          "i": 21,
-          "place": "maker",
+          "i": 22,
+          "place": "table",
+          "verb": "Move to",
+          "args": [
+            "table"
+          ]
+        },
+        {
+          "i": 23,
+          "place": "table",
           "verb": "Pour",
           "args": [
             "coffee",
@@ -893,7 +909,15 @@
           ]
         },
         {
-          "i": 22,
+          "i": 24,
+          "place": "maker",
+          "verb": "Move to",
+          "args": [
+            "maker"
+          ]
+        },
+        {
+          "i": 25,
           "place": "maker",
           "verb": "Place",
           "args": [
@@ -902,34 +926,9 @@
           ]
         },
         {
-          "i": 23,
-          "place": "maker",
-          "verb": "Grab",
-          "args": [
-            "mug"
-          ]
-        },
-        {
-          "i": 24,
-          "place": "cream",
-          "verb": "Move to",
-          "args": [
-            "cream"
-          ]
-        },
-        {
-          "i": 25,
-          "place": "cream",
-          "verb": "Place",
-          "args": [
-            "mug",
-            "counter"
-          ]
-        },
-        {
           "i": 26,
           "place": "cream",
-          "verb": "Grab",
+          "verb": "Move to",
           "args": [
             "cream"
           ]
@@ -937,6 +936,22 @@
         {
           "i": 27,
           "place": "cream",
+          "verb": "Grab",
+          "args": [
+            "cream"
+          ]
+        },
+        {
+          "i": 28,
+          "place": "table",
+          "verb": "Move to",
+          "args": [
+            "table"
+          ]
+        },
+        {
+          "i": 29,
+          "place": "table",
           "verb": "Pour",
           "args": [
             "cream",
@@ -944,24 +959,24 @@
           ]
         },
         {
-          "i": 28,
-          "place": "cream",
           "verb": "Place",
           "args": [
             "cream",
-            "cream"
-          ]
+            "table"
+          ],
+          "place": "table",
+          "i": 30
         },
         {
-          "i": 29,
-          "place": "cream",
+          "i": 31,
+          "place": "table",
           "verb": "Grab",
           "args": [
             "mug"
           ]
         },
         {
-          "i": 30,
+          "i": 32,
           "place": "person",
           "verb": "Move to",
           "args": [
@@ -969,7 +984,7 @@
           ]
         },
         {
-          "i": 31,
+          "i": 33,
           "place": "person",
           "verb": "Place",
           "args": [
@@ -978,7 +993,7 @@
           ]
         }
       ],
-      "plan_id": "L1_cream_onehand_v3"
+      "plan_id": "L1_cream_onehand_table_v5"
     },
     {
       "id": "L2",

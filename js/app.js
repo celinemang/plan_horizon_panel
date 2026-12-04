@@ -71,7 +71,7 @@
 
   var plantPractice = new URLSearchParams(location.search).get('practice') === 'plant';
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs)
-  var BUILD_V = 'b1131';
+  var BUILD_V = 'b1132';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
