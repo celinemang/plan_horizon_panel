@@ -271,7 +271,9 @@
   // Keep the reminder visible above the prediction cards. Drone markers show
   // locations, so they do not limit how many actions participants should predict.
   function allActionsText(short) {
-    var n = assignedDrones();
+    // Practice instructions describe the fixed practice scene, not a participant's
+    // randomized study assignment. Keep this at one drone during the tutorial.
+    var n = plantPractice && assignedDrones() > 0 ? 1 : assignedDrones();
     if (n > 0) {
       return short
         ? 'There may be **more steps than the ' + n + (n === 1 ? ' drone' : ' drones') + '** shown. Predict **ALL** of them.'
