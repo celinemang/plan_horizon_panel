@@ -98,7 +98,7 @@
     opts = opts || {};
     setStatus(opts.status || text);
     practiceMsgQueue.push({ text: text, ok: opts.ok, then: opts.then, title: opts.title, flow: !!opts.flow, shown: opts.shown,
-      observing: !!opts.observing, demo: !!opts.demo, blocks: opts.blocks });
+      observing: !!opts.observing, demo: !!opts.demo, blocks: opts.blocks, skipTutorial: !!opts.skipTutorial });
     if (!practiceMsgOpen) showNextPracticeMessage();
   }
   function showNextPracticeMessage() {
@@ -115,6 +115,7 @@
     $('practice-pop-flow').hidden = !msg.flow;
     $('practice-pop-demo').hidden = !msg.demo;
     $('practice-pop-ok').textContent = msg.ok || 'OK';
+    $('practice-pop-skip').hidden = !msg.skipTutorial;
     document.body.classList.add('modal-open');
     applyPopupPolicy();
     if (msg.shown) msg.shown();
@@ -147,6 +148,18 @@
     var end = function () { if (finished) return; finished = true; box.removeEventListener('transitionend', end); done(); };
     box.addEventListener('transitionend', end);
     setTimeout(end, 500);
+  }
+  function skipTutorialPractice(event) {
+    event.preventDefault();
+    if (studyLog) studyLog.record('tutorial_skipped', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none' });
+    var url = new URL(location.href);
+    url.searchParams.delete('practice');
+    url.searchParams.set('practice_done', '1');
+    if (new URLSearchParams(location.search).has('pid')) {
+      sendToParent({ type: 'practice_done', pid: new URLSearchParams(location.search).get('pid'),
+        tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones(), skipped: true });
+    }
+    location.replace(url.href);
   }
 
   // ---------- Robot replay (js/replay.js): records the scene while the robot moves, rewinds it on the bar below ----------
@@ -789,7 +802,7 @@
     // welcome popup -> tour of the four areas -> the task -> practice 1 with the pointer
     setLocked(true);
     var drones = assignedDrones();
-    practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next' });
+    practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next', skipTutorial: true });
     if (drones) practiceMessage(DRONE_TEXT, { title: 'Drones', ok: 'Next', demo: true, blocks: DRONE_BLOCKS.concat([
       { p: '*Example above:* 3 drones are the robot\u2019s next 3 visits. Two fly to the same table and become one marker \u00d72.' }]) });
     else practiceMessage(NO_DRONE_TEXT, { blocks: NO_DRONE_BLOCKS, title: 'Your condition', ok: 'Next' });
@@ -2812,6 +2825,7 @@
     $('help-btn').hidden = false;
     $('submit-btn').addEventListener('click', openConfirm);
     $('practice-pop-ok').addEventListener('click', closePracticeMessage);
+    $('practice-pop-skip').addEventListener('click', skipTutorialPractice);
     function replacePrediction(cards, counter) {
       if (!editable()) return;
       if (counter === 'clear_all_count') metrics.delete_count += slots.length;
