@@ -932,12 +932,16 @@
     title.id = 'completion-title';
     title.textContent = 'Study complete';
     var message = document.createElement('p');
-    message.textContent = 'This part of the study is finished. Scroll down and click Next Page to continue.';
+    message.textContent = 'This part of the study is finished. Continue to the post-study questions.';
     var close = document.createElement('button');
     close.type = 'button';
     close.className = 'completion-close';
-    close.textContent = 'Got it';
-    close.addEventListener('click', function () { overlay.remove(); });
+    close.textContent = 'Continue to post-study questions';
+    close.addEventListener('click', function () {
+      sendToParent({ type: 'continue_to_post_questions' });
+      close.disabled = true;
+      close.textContent = 'Continuing…';
+    });
     dialog.append(title, message, close);
     overlay.appendChild(dialog);
     document.body.appendChild(overlay);
