@@ -933,36 +933,6 @@
     bar.classList.toggle('error', !!isError);
   }
 
-  function showCompletionPopup() {
-    if ($('completion-overlay')) return;
-    var overlay = document.createElement('div');
-    overlay.id = 'completion-overlay';
-    overlay.className = 'completion-overlay';
-    var dialog = document.createElement('section');
-    dialog.className = 'completion-dialog';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'completion-title');
-    var title = document.createElement('h2');
-    title.id = 'completion-title';
-    title.textContent = 'Study complete';
-    var message = document.createElement('p');
-    message.textContent = 'This part of the study is finished. Continue to the post-study questions.';
-    var close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'completion-close';
-    close.textContent = 'Continue to post-study questions';
-    close.addEventListener('click', function () {
-      sendToParent({ type: 'continue_to_post_questions' });
-      close.disabled = true;
-      close.textContent = 'Continuing…';
-    });
-    dialog.append(title, message, close);
-    overlay.appendChild(dialog);
-    document.body.appendChild(overlay);
-    close.focus();
-  }
-
   function setLocked(on) {
     locked = on;
     if (on) { closePicker(); closeConfirm(false); }
@@ -1439,7 +1409,6 @@
     setStatus(d.run_log && d.run_log.run_status === 'aborted'
       ? 'The run was stopped. You can continue.'
       : 'The study has finished. Please scroll down and click Next to continue.');
-    if (!d.run_log || d.run_log.run_status !== 'aborted') showCompletionPopup();
     delete $('status-bar').dataset.checkpoint;   // no "Click to see the full instructions" after the end
   }
 
