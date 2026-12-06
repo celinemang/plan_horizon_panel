@@ -976,6 +976,9 @@
   function sendToParent(msg) {
     if (tutorialMode) msg.phase = 'tutorial';
     var target = config.targetOrigin;
+    var parentOrigin = location.ancestorOrigins && location.ancestorOrigins[0];
+    if (!parentOrigin && document.referrer) parentOrigin = new URL(document.referrer).origin;
+    if (config.allowedOrigins.indexOf(parentOrigin) !== -1) target = parentOrigin;
     if (!target || (target === '*' && !config.devMode)) {
       console.error('postMessage not sent: invalid targetOrigin');
       return;
