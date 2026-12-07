@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1207v';
+  var BUILD_V = 'b1207w';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
