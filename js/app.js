@@ -71,7 +71,7 @@
 
   var plantPractice = new URLSearchParams(location.search).get('practice') === 'plant';
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs)
-  var BUILD_V = 'b1207';
+  var BUILD_V = 'b1207t';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -152,7 +152,7 @@
   // The last prompt before the main study (practice finished or tutorial skipped): states the robot's goal, then start().
   function mainStudyTransition(intro, start) {
     practiceMessage(intro + ' ' + ROBOT_TASK + ' Are you ready to begin the experiment?', {
-      blocks: [{ p: intro }, { p: '**' + ROBOT_TASK + '**' }, { p: 'Are you ready to begin the experiment?' }],
+      blocks: [{ p: intro }, { kv: [ROBOT_GOAL_ROW, ['Your job', 'Predict what the robot will do.']] }, { p: 'Are you ready to begin the experiment?' }],
       title: 'Main study', ok: 'I am ready — start experiment', then: start });
   }
   function skipTutorialPractice(event) {
@@ -251,8 +251,7 @@
       { ul: ['Use the **Action Builder** to enter your predictions and get familiar with the interface.',
              'You are **not controlling** the robot. It follows its own plan; your predictions do *not* change what it does.'] }
     ] : [
-      { p: '**' + ROBOT_TASK + '**' },
-      { p: '**Predict what the robot will do.**' },
+      { kv: [ROBOT_GOAL_ROW, ['Your job', '**Predict what the robot will do.**']] },
       { ul: ['*Observe* the kitchen and the robot’s behavior.',
              'Enter **all the remaining actions** you think the robot will perform, in order.',
              'You are **not controlling** the robot. It follows its own predetermined plan; your predictions do *not* change it.',
@@ -295,16 +294,28 @@
   }
   // Keep the reminder visible above the prediction cards. Drone markers show
   // locations, so they do not limit how many actions participants should predict.
+  // Drones the reminder names: in the practice, the drones of the CURRENT practice stage (from the same visit list that
+  // renderPracticeDrones draws: practice 1 = plant + brown table = 2, practice 2 = lamp = 1); in the main study, the real
+  // assignment (URL drones, checked against Unity's drone_count in onUnityReady). 0-drone condition: no drones anywhere.
+  function reminderDroneCount() {
+    if (assignedDrones() === 0) return 0;
+    if (!plantPractice) return assignedDrones();
+    var stage = practiceStageVisits(practiceCP), seen = {};
+    stage.forEach(function (id) { seen[id] = true; });
+    return Object.keys(seen).length;   // one marker per distinct place (repeats merge into xN)
+  }
   function allActionsText(short) {
-    // Practice instructions describe the fixed practice scene, not a participant's
-    // randomized study assignment. Keep this at one drone during the tutorial.
-    var n = plantPractice && assignedDrones() > 0 ? 1 : assignedDrones();
+    var n = reminderDroneCount();
     if (n > 0) {
       return short
         ? 'There may be **more steps than the ' + n + (n === 1 ? ' drone' : ' drones') + '** shown. Predict **ALL** of them.'
         : 'There may be **more steps than the ' + n + (n === 1 ? ' drone' : ' drones') + '** shown. Predict **ALL** the actions you think will happen, including actions beyond those indicated by the drones.';
     }
     return 'Predict **ALL** the actions you think the robot will perform.';
+  }
+  function refreshAllBanner() {
+    var old = $('all-banner');
+    if (old) old.replaceWith(allActionsCallout(true));
   }
   function allActionsCallout(short) {
     var el = document.createElement('p');
@@ -414,7 +425,9 @@
   // "Your Task": the tutorial never mentions coffee (the practice robot moves a plant / turns on a lamp). The main study states
   // only the robot's overall goal (ROBOT_TASK), shown before it starts on every path (practice done, tutorial skipped, no
   // practice) and in its task explanation / help; the actions themselves are still for the participant to predict.
-  var ROBOT_TASK = 'The robot’s task is to make coffee.';
+  var ROBOT_TASK = 'Robot\u2019s goal: coffee making.';
+  // the same goal as a labelled row, like the practice popups' "Robot's goal / Your job" box
+  var ROBOT_GOAL_ROW = ['Robot\u2019s goal', '**Coffee making**: the robot makes coffee.'];
   var TUTORIAL_TASK = 'Your task is to practice predicting the robot\u2019s upcoming actions. Use the Action Builder to enter your predictions and familiarize yourself with the interface.\n\nYou are not controlling the robot. It follows its own plan, and your predictions do not change what it does.';
   var EXPERIMENT_TASK = ROBOT_TASK + '\n\nYour task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.\n\nThe \u25b6 button under the kitchen only replays what the robot already did.';
   var ROLE_TEXT = EXPERIMENT_TASK;
@@ -426,8 +439,7 @@
     { ul: ['Use the **Action Builder** to enter your predictions and get to know the interface.',
            'You are **not controlling the robot**. It follows its own plan; your predictions do *not* change what it does.'] }];
   var EXPERIMENT_TASK_BLOCKS = [
-    { p: '**' + ROBOT_TASK + '**' },
-    { p: '**Your task:** predict what the robot will do.' },
+    { kv: [ROBOT_GOAL_ROW, ['Your job', 'Predict what the robot will do.']] },
     { ul: ['*Observe* the kitchen and the robot\u2019s behavior.',
            'Enter **all the remaining actions** you think the robot will perform, **in order**.',
            'You are **not controlling the robot**. It follows its own predetermined plan; your predictions do *not* change it.',
@@ -447,6 +459,8 @@
   // ---------- Practice drones: same rule as the main study (one drone per upcoming Move-to visit, the next N visits;
   // repeated visits to one place share a marker with xN). Drawn by the panel over the practice room. 0 drones: none. ----------
   var PRACTICE_VISITS = ['plant', 'brown_table', 'lamp'];
+  // visits of one practice stage: practice 1 = plant + brown table, practice 2 = lamp
+  function practiceStageVisits(stage) { return stage === 1 ? PRACTICE_VISITS.slice(0, 2) : PRACTICE_VISITS.slice(2, 3); }
   var practiceVisitsDone = 0;
   function renderPracticeDrones() {
     var layer = $('practice-drones');
@@ -512,6 +526,7 @@
       renderDone(PRACTICE_DONE_1);
       practiceCP = 2;
       renderPracticeDrones();   // practice 2: one drone takes off for the lamp
+      refreshAllBanner();       // the reminder now names practice 2's drone count
       activeSlot = null;
       trial.checkpoint_id = 'practice2';
       var previousPractice = JSON.parse(JSON.stringify(slots));
