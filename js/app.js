@@ -149,6 +149,12 @@
     box.addEventListener('transitionend', end);
     setTimeout(end, 500);
   }
+  // The last prompt before the main study (practice finished or tutorial skipped): states the robot's goal, then start().
+  function mainStudyTransition(intro, start) {
+    practiceMessage(intro + ' ' + ROBOT_TASK + ' Are you ready to begin the experiment?', {
+      blocks: [{ p: intro }, { p: '**' + ROBOT_TASK + '**' }, { p: 'Are you ready to begin the experiment?' }],
+      title: 'Main study', ok: 'I am ready — start experiment', then: start });
+  }
   function skipTutorialPractice(event) {
     event.preventDefault();
     if (studyLog) studyLog.record('tutorial_skipped', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none' });
@@ -159,7 +165,12 @@
       sendToParent({ type: 'practice_done', pid: new URLSearchParams(location.search).get('pid'),
         tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones(), skipped: true });
     }
-    location.replace(url.href);
+    // drop the rest of the tutorial (queued popups and the first popup's own follow-up) and show the transition prompt
+    practiceMsgQueue = [];
+    if (practiceMsgNow) practiceMsgNow.then = null;
+    $('practice-pop').hidden = true;
+    practiceMsgOpen = false; practiceMsgNow = null;
+    mainStudyTransition('You skipped the tutorial.', function () { location.replace(url.href); });
   }
 
   // ---------- Robot replay (js/replay.js): records the scene while the robot moves, rewinds it on the bar below ----------
@@ -240,6 +251,7 @@
       { ul: ['Use the **Action Builder** to enter your predictions and get familiar with the interface.',
              'You are **not controlling** the robot. It follows its own plan; your predictions do *not* change what it does.'] }
     ] : [
+      { p: '**' + ROBOT_TASK + '**' },
       { p: '**Predict what the robot will do.**' },
       { ul: ['*Observe* the kitchen and the robot’s behavior.',
              'Enter **all the remaining actions** you think the robot will perform, in order.',
@@ -399,9 +411,12 @@
     practiceMessage(cpInstruction.text, { blocks: cpInstruction.blocks, title: cpInstruction.title, ok: 'Got it', status: cpInstruction.short });
   }
   // Role + task text shown before the main experiment (and at the start of the practice)
-  // "Your Task": the tutorial never mentions coffee; the experiment never states the robot's goal (participants infer the plan)
+  // "Your Task": the tutorial never mentions coffee (the practice robot moves a plant / turns on a lamp). The main study states
+  // only the robot's overall goal (ROBOT_TASK), shown before it starts on every path (practice done, tutorial skipped, no
+  // practice) and in its task explanation / help; the actions themselves are still for the participant to predict.
+  var ROBOT_TASK = 'The robot’s task is to make coffee.';
   var TUTORIAL_TASK = 'Your task is to practice predicting the robot\u2019s upcoming actions. Use the Action Builder to enter your predictions and familiarize yourself with the interface.\n\nYou are not controlling the robot. It follows its own plan, and your predictions do not change what it does.';
-  var EXPERIMENT_TASK = 'Your task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.\n\nThe \u25b6 button under the kitchen only replays what the robot already did.';
+  var EXPERIMENT_TASK = ROBOT_TASK + '\n\nYour task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.\n\nThe \u25b6 button under the kitchen only replays what the robot already did.';
   var ROLE_TEXT = EXPERIMENT_TASK;
   var DRONE_TEXT = 'Drones show locations the robot plans to visit.\n\nEach drone represents one future location visit, not a specific action and not the order of actions. Drones heading to the same place merge into one marker labeled \u00d7N when they arrive.\n\nThe drones may show only part of the robot\u2019s remaining plan. Do not limit your prediction to the number of drones: include every action you think the robot will perform.';
   var NO_DRONE_TEXT = 'Observe the robot and the room, and make your best prediction using the information available. There are no additional indicators in your condition.';
@@ -411,6 +426,7 @@
     { ul: ['Use the **Action Builder** to enter your predictions and get to know the interface.',
            'You are **not controlling the robot**. It follows its own plan; your predictions do *not* change what it does.'] }];
   var EXPERIMENT_TASK_BLOCKS = [
+    { p: '**' + ROBOT_TASK + '**' },
     { p: '**Your task:** predict what the robot will do.' },
     { ul: ['*Observe* the kitchen and the robot\u2019s behavior.',
            'Enter **all the remaining actions** you think the robot will perform, **in order**.',
@@ -538,11 +554,11 @@
       url.searchParams.delete('practice');
       url.searchParams.set('practice_done','1');
       // (no comprehension questions: removed at the researcher's request, 2026-11-30)
-      practiceMessage('The practice is over. Are you ready to begin the experiment?', { ok: 'I am ready \u2014 start experiment', then: function () {
+      mainStudyTransition('The practice is over.', function () {
         if (inStudy) sendToParent({ type: 'practice_done', pid: new URLSearchParams(location.search).get('pid'),
           tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
         location.replace(url.href);
-      } });
+      });
     };
     var inStudy = new URLSearchParams(location.search).has('pid');
     // tell Qualtrics, so a page refresh goes straight to the main study instead of repeating the practice
@@ -1195,7 +1211,8 @@
       plan_sha256: d.plan_sha256,
       plan_step_count: d.plan_step_count
     });
-    setStatus('Watch the robot...');
+    // every main-study path (incl. a reload with practice_done, or no practice at all) sees the robot's goal as it starts
+    setStatus(tutorialMode ? 'Watch the robot...' : ROBOT_TASK + ' Watch the robot...');
     replayRecording(true);
   }
 

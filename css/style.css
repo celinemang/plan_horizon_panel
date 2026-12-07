@@ -477,8 +477,10 @@ body.tutorial #status-bar.error ~ #coach { display: none; }
 .practice-pop-box { width: min(440px, 100%); padding: 20px 22px; border: 2px solid var(--ink); border-radius: 12px; background: var(--card); box-shadow: var(--shadow); transform-origin: center; }
 #practice-pop-text { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.45; }
 #practice-pop-ok { min-width: 88px; background: var(--accent); color: #fff; }
-#practice-pop-skip { align-self: center; margin-right: 8px; color: #c9c5b8; font-size: 10px; line-height: 1; text-decoration: none; opacity: 0.38; }
-#practice-pop-skip:hover, #practice-pop-skip:focus-visible { color: #777263; opacity: 0.8; text-decoration: underline; }
+/* first popup only: small "Skip tutorial" text at the far left of the action row, Next stays at the right */
+#practice-pop-skip { align-self: center; margin-right: auto; padding: 4px 0; color: #77725f; font-size: 12px; line-height: 1.2; text-decoration: none; }
+#practice-pop-skip:hover, #practice-pop-skip:focus-visible { color: var(--ink); text-decoration: underline; }
+#practice-pop-skip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 #status-bar.just-landed { animation: landed 700ms ease-out; }
 @keyframes landed { 0% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: var(--shadow); } }
 @media (prefers-reduced-motion: reduce) { #status-bar.just-landed { animation: none; } }
