@@ -48,6 +48,26 @@
     view.appendChild(img); view.appendChild(badge);
     area.appendChild(view);
 
+    // ---- dot tooltip: one fixed element in <body>, so it draws above the Unity view and is moved back inside the viewport ----
+    var tip = document.querySelector('.replay-tip');
+    if (!tip) {
+      tip = el('div', 'replay-tip'); tip.id = 'replay-tip'; tip.hidden = true; tip.setAttribute('role', 'tooltip');
+      document.body.appendChild(tip);
+    }
+    function showTip(dot) {
+      tip.textContent = dot.dataset.tip;
+      tip.hidden = false;
+      var r = dot.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, gap = 8, m = 6;
+      var left = Math.max(m, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - m));
+      var top = r.top - gap - h;
+      if (top < m) top = Math.min(r.bottom + gap, window.innerHeight - h - m);   // no room above: below the dot
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+    }
+    function hideTip() { tip.hidden = true; }
+    window.addEventListener('scroll', hideTip, true);
+    window.addEventListener('resize', hideTip);
+
     function stepAt(i) {   // last mark at or before frame i
       var m = null;
       marks.forEach(function (k) { if (k.frame <= i) m = k; });
@@ -189,13 +209,16 @@
         marks.push(m);
         var t = el('button', 'replay-tick ' + m.kind); t.type = 'button';
         // what the dot means (only past events exist: a dot is added when it happens, never for a later step)
-        var tip = m.kind === 'checkpoint'
+        var text = m.kind === 'checkpoint'
           ? m.label + ': the robot paused here for your prediction. Click to replay from here.'
           : 'Completed robot action: ' + m.label + '. Click to replay from here.';
-        t.dataset.tip = tip; t.setAttribute('aria-label', tip);
-        t.addEventListener('focus', function () { ticks.classList.add('tip-open'); });
-        t.addEventListener('blur', function () { ticks.classList.remove('tip-open'); });
-        t.addEventListener('click', function () { stopPlay(); seek(m.frame, 'tick'); log('replay_seek', { frame: m.frame, tick: m.label }); });
+        t.dataset.tip = text; t.setAttribute('aria-label', text); t.setAttribute('aria-describedby', 'replay-tip');
+        t.addEventListener('pointerenter', function () { showTip(t); });
+        t.addEventListener('pointerleave', function () { if (document.activeElement !== t) hideTip(); });
+        t.addEventListener('focus', function () { showTip(t); });
+        t.addEventListener('blur', hideTip);
+        t.addEventListener('keydown', function (e) { if (e.key === 'Escape') hideTip(); });
+        t.addEventListener('click', function () { stopPlay(); seek(m.frame, 'tick'); log('replay_seek', { frame: m.frame, tick: m.label }); showTip(t); });
         ticks.appendChild(t);
         update();
       },

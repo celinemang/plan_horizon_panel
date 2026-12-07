@@ -253,7 +253,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-
 #panel.mode-board { height: 100vh; min-height: 0; padding: 10px; gap: 0; overflow: hidden; }
 .mode-board #main { flex: 1; height: 100%; min-height: 0; align-items: stretch;
   grid-template-columns: minmax(0, 1fr) clamp(360px, 31vw, 420px);
-  grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto auto minmax(190px, 1fr) auto;
   grid-template-areas: none; gap: 8px 14px; }
 .mode-board #timeline-area { display: contents; }
 .mode-board #timeline-area.locked > * { opacity: 0.5; }
@@ -272,7 +272,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-
 .mode-board #timeline { grid-area: 7 / -2; min-height: 0; margin: 0; padding: 10px; overflow-y: auto; background: var(--panel); border-radius: 12px;
   grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .mode-board #plan-box { grid-area: 7 / -2; min-height: 0; display: flex; flex-direction: column; border: 2px dashed var(--ink-soft); border-radius: 12px; background: var(--panel); overflow: hidden; }
-.mode-board #plan-box #timeline { flex: 0 1 auto; min-height: 0; margin: 0; padding: 10px 10px 4px; border: 0; border-radius: 0; background: transparent; overflow-y: auto; }
+.mode-board #plan-box #timeline { flex: 1 1 auto; min-height: 96px; margin: 0; padding: 10px 10px 4px; border: 0; border-radius: 0; background: transparent; overflow-y: auto; }
 .mode-board #plan-box #verb-bar { flex: none; margin: 0; padding: 6px 10px 10px; gap: 6px; }
 .mode-board #plan-box.slot-search-open #verb-bar { margin-top: 62px; }
 .mode-board #plan-box .slot.empty.end, .mode-board #plan-box .slot.empty.end .ghost { min-height: 10px; border: 0; padding: 0; }
@@ -465,9 +465,9 @@ body.tutorial #status-bar.error ~ #coach { display: none; }
 #unity-area.plant-room iframe { position:absolute; inset:0; width:100%; height:100%; }
 #plant-targets { position:absolute; inset:0; }
 #plant-targets button { position:absolute; transform:translate(-50%,-50%); border:0; background:transparent; cursor:pointer; }
-#plant-targets button:is(:hover,:focus-visible) { outline:2px solid white; border-radius:6px; }
+#plant-targets button:is(:hover,:focus-visible) { outline:2px solid white; outline-offset:0; box-shadow:0 0 0 4px rgba(36,34,48,.85); border-radius:2px; }
 
-#plant-targets button span { display:none; position:absolute; bottom:100%; left:50%; transform:translateX(-50%); padding:3px 8px; border-radius:5px; background:#242230; color:white; font:600 15px/1.3 system-ui; white-space:nowrap; pointer-events:none; }
+#plant-targets button span { display:none; position:absolute; bottom:100%; left:50%; transform:translateX(-50%); padding:3px 8px; border-radius:5px; background:#242230; color:white; font:700 15px/1.3 system-ui; white-space:nowrap; pointer-events:none; margin-bottom:6px; }
 #plant-targets button:is(:hover,:focus-visible) span { display:block; }
 .plant-room #find-box { top:10px; bottom:auto; }
 
@@ -597,10 +597,6 @@ body.modal-open #status-bar::after { visibility: hidden; }
 .mode-board .slot.drop-after::after { bottom: 2px; }
 @media (prefers-reduced-motion: reduce) { .mode-board .slot { transition: none; } .board-card.dragging { transform: none; } }
 /* timeline dots: what each dot is, on hover / keyboard focus / tap (tap focuses the button) */
-#replay-bar .replay-tick::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 220px;
-  padding: 5px 8px; border-radius: 6px; background: #242230; color: #fff; font: 600 12px/1.3 system-ui, sans-serif; white-space: normal; text-align: left;
-  pointer-events: none; opacity: 0; transition: opacity 120ms; z-index: 5; }
-#replay-bar .replay-tick:is(:hover, :focus-visible, :focus)::after { opacity: 1; }
 #replay-bar .replay-tick.step { background: #4a5a8c; }
 #replay-bar .replay-tick.checkpoint { width: 12px; height: 12px; border-radius: 3px; }
 .replay-ticks { overflow: visible; }
@@ -735,4 +731,32 @@ body.modal-open #status-bar::after { visibility: hidden; }
   background: #fff1c2; color: var(--ink); font-size: 14px; font-weight: 600; line-height: 1.4; white-space: normal; }
 .all-callout strong { font-weight: 900; text-decoration: underline; text-underline-offset: 2px; letter-spacing: 0.02em; }
 .all-callout .all-icon { flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); color: #fff; font: 900 13px/20px system-ui, sans-serif; text-align: center; }
-.all-banner { flex: none; margin: 4px 10px 6px; font-size: 13px; padding: 6px 9px; }
+.all-banner { flex: none; margin: 4px 10px 4px; font-size: 12.5px; line-height: 1.3; padding: 4px 8px; }
+.all-banner .all-icon { width: 17px; height: 17px; font-size: 11px; line-height: 17px; }
+.mode-board #plan-box #plan-note { flex: none; margin: 6px 10px 0; font-size: 12px; line-height: 1.3; }
+/* the done list's note carries the timeline help (one compact paragraph, no separate explanation elsewhere) */
+#done-area .section-note { font-size: 12px; line-height: 1.35; }
+
+/* scene interaction gate (js: updateSceneInteractive): robot moving, a modal open, or the replay showing the past */
+#unity-area.scene-locked iframe, #unity-area.scene-locked #plant-targets { pointer-events: none; }
+#unity-area.scene-locked #plant-targets button:not(.guide-target) { outline: none !important; box-shadow: none !important; }
+#unity-area.scene-locked #plant-targets button span { display: none !important; }
+#unity-area.scene-locked #plant-targets button { cursor: default; }
+#plant-targets button.hover-only { cursor: default; }
+
+/* "Next" after the robot stops, inside the scene (above the replay view) */
+#scene-next { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 40; padding: 10px 26px;
+  border: 3px solid var(--ink); border-radius: 10px; background: #ffd34d; color: var(--ink); font: 800 17px/1.2 system-ui, sans-serif;
+  box-shadow: 3px 3px 0 var(--ink); cursor: pointer; animation: scene-next-in 220ms ease-out; }
+#scene-next[hidden] { display: none; }
+#scene-next:hover { background: #ffc61a; }
+#scene-next:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@keyframes scene-next-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+@media (prefers-reduced-motion: reduce) { #scene-next { animation: none; } }
+/* sub-heading inside a popup (e.g. the drones part of the main study's task popup) */
+#practice-pop-text.rich .msg-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-soft); }
+
+/* replay dot tooltip: one fixed element on top of everything (js/replay.js), kept inside the viewport */
+.replay-tip { position: fixed; z-index: 75; max-width: 240px; padding: 5px 8px; border-radius: 6px; background: #242230; color: #fff;
+  font: 600 12px/1.3 system-ui, sans-serif; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
+.replay-tip[hidden] { display: none; }

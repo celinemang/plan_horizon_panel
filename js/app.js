@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1207w';
+  var BUILD_V = 'b1207x';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -93,7 +93,7 @@
                          {verb:'Move to',args:['brown_table']},{verb:'Place',args:['plant','brown_table']}];
 
   // ---- Practice messages: a popup with OK. On OK the popup shrinks into the status bar, which then keeps the same text.
-  var practiceMsgQueue = [], practiceMsgOpen = false, practiceMsgNow = null;
+  var practiceMsgQueue = [], practiceMsgOpen = false, practiceMsgNow = null, popupChain = 0;
   // opts: { ok: button label (default OK), then: called after the popup closes, title: heading,
   //         flow: true = show "Observe → Predict → Submit → Watch → Update", status: shorter text kept in the status bar }
   function practiceMessage(text, opts) {
@@ -105,8 +105,12 @@
   }
   function showNextPracticeMessage() {
     var msg = practiceMsgQueue.shift();
-    if (msg === undefined) { practiceMsgOpen = false; practiceMsgNow = null; return; }
+    if (msg === undefined) { practiceMsgOpen = false; practiceMsgNow = null; popupChain = 0; updateSceneInteractive(); return; }
     practiceMsgOpen = true; practiceMsgNow = msg;
+    // at most two explanatory popups in a row (the flows are written that way; this only reports a regression)
+    popupChain++;
+    window.__popupMaxChain = Math.max(window.__popupMaxChain || 0, popupChain);
+    if (popupChain > 2 && window.console) console.warn('more than two popups in a row:', msg.title || msg.text.slice(0, 40));
     var pop = $('practice-pop'), box = pop.querySelector('.practice-pop-box');
     var textEl = $('practice-pop-text');
     textEl.textContent = '';
@@ -120,6 +124,7 @@
     $('practice-pop-skip').hidden = !msg.skipTutorial;
     document.body.classList.add('modal-open');
     applyPopupPolicy();
+    updateSceneInteractive();
     if (msg.shown) msg.shown();
     box.style.transition = 'none'; box.style.transform = ''; box.style.opacity = '';
     pop.classList.remove('leaving');
@@ -134,6 +139,7 @@
       pop.hidden = true;
       document.body.classList.remove('modal-open');
       bar.classList.remove('just-landed'); void bar.offsetWidth; bar.classList.add('just-landed');
+      // a follow-up that opens a popup continues the chain; when nothing opens, showNextPracticeMessage ends it
       if (closing && closing.then) { practiceMsgOpen = false; practiceMsgNow = null; closing.then(); if (practiceMsgOpen) return; }
       showNextPracticeMessage();
     };
@@ -179,15 +185,71 @@
   var replay = null;
   function startReplay(frame, selector) {
     if (!window.SceneReplay) return;
-    replay = window.SceneReplay.create($('unity-area'), $('replay-bar'), function (type, d) { if (studyLog) studyLog.record(type, d); });
+    replay = window.SceneReplay.create($('unity-area'), $('replay-bar'), function (type, d) {
+      if (studyLog) studyLog.record(type, d);
+      updateSceneInteractive();   // replay opened / back to Live: Unity hover and click follow
+    });
     replay.attach(frame, selector);
   }
   var robotMoving = false;   // true from Submit until the robot stops again (practice and experiment)
   function replayRecording(on) {
     robotMoving = !!on;
+    if (on) hideSceneNext();
     applyPopupPolicy();   // the observation stage started or ended: re-apply blur to whatever popup is open
     if (replay) replay.recording(on);
+    updateSceneInteractive();
   }
+
+  // ---------- Scene interaction gate (tutorial and main study alike) ----------
+  // Hover labels / outlines and clicks on things in the scene are off while the robot moves, while any modal is open and
+  // while the replay shows the past; they come back by themselves when all of that is over (e.g. Live is pressed).
+  function sceneInteractive() {
+    var open = function (id) { var el = $(id); return !!el && !el.hidden; };
+    return !robotMoving && !practiceMsgOpen && !confirmOpen && !open('help-pop') && !open('clear-pop') && (!replay || replay.isLive());
+  }
+  var sceneLocked = null;
+  function updateSceneInteractive() {
+    var area = $('unity-area');
+    if (!area) return;
+    var lock = !sceneInteractive();
+    area.classList.toggle('scene-locked', lock);
+    if (lock === sceneLocked) return;
+    sceneLocked = lock;
+    if (!lock) return;
+    // drop whatever is hovered or focused right now, so no label stays on screen under the lock
+    var f = document.activeElement;
+    if (f && f.closest && f.closest('#plant-targets')) f.blur();
+    try {
+      var frame = area.querySelector('iframe'), canvas = frame && frame.contentDocument && frame.contentDocument.querySelector('#unity-canvas');
+      if (canvas) canvas.dispatchEvent(new PointerEvent('pointerleave'));   // HostBridge then treats the pointer as outside Unity
+    } catch (err) { /* cross-origin Unity: the CSS lock still applies */ }
+  }
+
+  // ---------- "Next" after the robot stops: the next explanation waits until the participant continues ----------
+  var sceneNextGo = null;
+  function showSceneNext(label, status, go) {
+    var area = $('unity-area'), btn = $('scene-next');
+    if (!area) { go(); return; }
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'scene-next';
+      btn.addEventListener('click', function () {
+        var f = sceneNextGo; sceneNextGo = null;
+        hideSceneNext();
+        if (studyLog) studyLog.record('scene_next', { label: btn.textContent });
+        if (f) f();
+      });
+    }
+    area.appendChild(btn);   // last child: above the replay view
+    btn.textContent = label;
+    btn.hidden = false;
+    sceneNextGo = go;
+    if (status) setStatus(status);
+    btn.focus({ preventScroll: true });
+  }
+  function hideSceneNext() { var b = $('scene-next'); if (b) b.hidden = true; }
+  setInterval(updateSceneInteractive, 400);   // safety net: whatever path opened or closed something, the gate catches up
 
   // ---------- Popup policy (one place for every popup) ----------
   // Placement: centred in the viewport, always. The only exception is a tour step of the practice that explains one UI
@@ -207,6 +269,7 @@
       if (el) el.classList.toggle('no-blur', noBlur);
     });
     if (typeof updateGuide === 'function') updateGuide();   // tour dims follow the same rule
+    updateSceneInteractive();
   }
   function replayMark(label, kind) { if (replay) replay.mark(label, kind); }
 
@@ -227,6 +290,7 @@
     if ($('clear-pop').hidden) return;
     $('clear-pop').hidden = true;
     $('panel').inert = false;
+    updateSceneInteractive();
   }
   // ---------- Help (?): instructions for the current phase and condition, one topic at a time (tabs, no long scroll).
   // Does not touch the prediction, the robot or the checkpoint. Logged in the study log only (help_open, help_topic).
@@ -257,8 +321,7 @@
       { ul: ['*Observe* the kitchen and the robot’s behavior.',
              'Enter **all the remaining actions** you think the robot will perform, in order.',
              'You are **not controlling** the robot. It follows its own predetermined plan; your predictions do *not* change it.',
-             'The robot **pauses at three checkpoints**. At each one, enter or revise your prediction.'] },
-      { note: 'The ▶ button under the kitchen only *replays* what the robot already did.' }
+             'The robot **pauses at three checkpoints**. At each one, enter or revise your prediction.'] }
     ] });
     if (!practice && cpInstruction && HELP_CP[cpInstruction.index]) {
       var cpBlocks = HELP_CP[cpInstruction.index].slice();
@@ -274,7 +337,7 @@
     out.push({ id: 'robot', tab: 'Robot actions', title: 'Actual Robot Actions', blocks: [{ ul: [
       'The list of actions the robot has **really completed**.',
       'It is *not* based on your prediction.',
-      'The timeline under the ' + place + ' **replays** what the robot already did: press ▶ or drag the bar. It does *not* control the robot.'] }] });
+      '**Timeline** under the ' + place + ': press ▶ or drag it to replay what the robot already did. Blue dots = completed actions, red = checkpoints (hover a dot). **Live** returns to now. It does *not* control the robot.'] }] });
     if (drones) out.push({ id: 'drones', tab: 'Drones', title: 'Drones', blocks: [
       { p: 'Drones show **locations** the robot plans to visit.' },
       { ul: ['Each drone is **one future visit to a location**: *not* a specific action and *not* the order of actions.',
@@ -334,6 +397,7 @@
   }
   function helpBlocks(panel, blocks) {
     blocks.forEach(function (b) {
+      if (b.h) { var hh = document.createElement('h4'); hh.className = 'msg-sub'; hh.textContent = b.h; panel.appendChild(hh); }
       if (b.p) panel.appendChild(helpInline(document.createElement('p'), b.p));
       if (b.note) { var n = helpInline(document.createElement('p'), b.note); n.className = 'help-note'; panel.appendChild(n); }
       if (b.kv) {   // labelled rows, e.g. Robot's goal / Your job
@@ -401,6 +465,7 @@
     if ($('help-pop').hidden) return;
     $('help-pop').hidden = true;
     $('help-backdrop').hidden = true;
+    updateSceneInteractive();
     if (studyLog) studyLog.record('help_close', { checkpoint_id: metrics && metrics.checkpoint_id });
     $('help-btn').focus();
   }
@@ -431,7 +496,7 @@
   // the same goal as a labelled row, like the practice popups' "Robot's goal / Your job" box
   var ROBOT_GOAL_ROW = ['Robot\u2019s goal', '**Coffee making**: the robot makes coffee.'];
   var TUTORIAL_TASK = 'Your task is to practice predicting the robot\u2019s upcoming actions. Use the Action Builder to enter your predictions and familiarize yourself with the interface.\n\nYou are not controlling the robot. It follows its own plan, and your predictions do not change what it does.';
-  var EXPERIMENT_TASK = ROBOT_TASK + '\n\nYour task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.\n\nThe \u25b6 button under the kitchen only replays what the robot already did.';
+  var EXPERIMENT_TASK = ROBOT_TASK + '\n\nYour task is to predict what the robot will do. Observe the environment and the robot\u2019s behavior, and enter all the remaining actions you think the robot will perform.\n\nYou are not controlling the robot. It follows its own predetermined plan, and your predictions do not change its behavior. The robot pauses at three checkpoints. At each one, enter your prediction in the Action Builder in the order you think the actions will happen. You can revise it at later checkpoints.';
   var ROLE_TEXT = EXPERIMENT_TASK;
   var DRONE_TEXT = 'Drones show locations the robot plans to visit.\n\nEach drone represents one future location visit, not a specific action and not the order of actions. Drones heading to the same place merge into one marker labeled \u00d7N when they arrive.\n\nThe drones may show only part of the robot\u2019s remaining plan. Do not limit your prediction to the number of drones: include every action you think the robot will perform.';
   var NO_DRONE_TEXT = 'Observe the robot and the room, and make your best prediction using the information available. There are no additional indicators in your condition.';
@@ -445,8 +510,7 @@
     { ul: ['*Observe* the kitchen and the robot\u2019s behavior.',
            'Enter **all the remaining actions** you think the robot will perform, **in order**.',
            'You are **not controlling the robot**. It follows its own predetermined plan; your predictions do *not* change it.',
-           'The robot **pauses at three checkpoints**. At each one, enter your prediction in the Action Builder. You can revise it at later checkpoints.'] },
-    { note: 'The \u25b6 button under the kitchen only *replays* what the robot already did.' }];
+           'The robot **pauses at three checkpoints**. At each one, enter your prediction in the Action Builder. You can revise it at later checkpoints.'] }];
   var DRONE_BLOCKS = [
     { p: 'Drones show **locations** the robot plans to visit.' },
     { ul: ['Each drone represents **one future location visit**: *not* a specific action and *not* the order of actions.',
@@ -514,18 +578,21 @@
     submitted = true;
     render(); setLocked(true);
     replayRecording(true);
-    practiceMessage(practiceCP === 1 ? 'Prediction submitted. Now watch what the robot actually does.' : 'Prediction submitted. Watch what the robot does.',
-      { observing: true });
+    setStatus(practiceCP === 1 ? 'Prediction submitted. Now watch what the robot actually does.' : 'Prediction submitted. Watch what the robot does.');
     document.querySelector('.plant-room iframe').contentWindow.postMessage({type:'practice_run',cp:practiceCP},location.origin);
   }
 
+  var PRACTICE_DONE_2 = PRACTICE_DONE_1.concat([{verb:'Move to',args:['lamp']},{verb:'Turn on',args:['lamp']}]);
   function practiceArrived() {
     practiceVisitsDone = practiceCP === 1 ? 2 : 3;   // visits made: plant + brown table, then the lamp
     renderPracticeDrones();
     replayRecording(false);
     replayMark('Practice checkpoint ' + practiceCP, 'checkpoint');   // red dot, like the real study
+    renderDone(practiceCP === 1 ? PRACTICE_DONE_1 : PRACTICE_DONE_2);
+    showSceneNext('Next \u2192', 'The robot stopped. Click Next to continue.', practiceContinue);
+  }
+  function practiceContinue() {
     if (practiceCP === 1) {
-      renderDone(PRACTICE_DONE_1);
       practiceCP = 2;
       renderPracticeDrones();   // practice 2: one drone takes off for the lamp
       refreshAllBanner();       // the reminder now names practice 2's drone count
@@ -545,10 +612,10 @@
       });
       setLocked(false);
       render();
-      // short tour of the two areas that just filled up, then practice 2 on their own (no pointer)
+      // short tour of the area that just filled up (its timeline help included), then practice 2 on their own (no pointer)
       startGuideTour([
-        { el: $('done-area'), text: 'Actual Robot Actions: what the robot really did. It is not based on your prediction. It grows every time the robot stops.' },
-        { el: $('replay-bar'), text: 'This is the replay bar. Press \u25b6 or drag it to rewind and watch what the robot already did (it does not control the robot). Blue dots are completed robot actions, red dots are checkpoints. Hover a dot to see what it is. Click Live to come back.' },
+        { el: $('done-area'), text: 'Actual Robot Actions \u2014 Already Completed: what the robot really did (not your prediction). It grows every time the robot stops.' },
+        { el: $('replay-bar'), text: 'Timeline: press \u25b6 or drag the bar to replay those completed actions (it does not control the robot). Blue dots are completed actions, red dots are checkpoints; hover a dot to see what it is. Live comes back to now.' },
         { el: function () { var l = $('practice-drones'); return l && !l.hidden && l.firstChild ? $('unity-area') : null; }, text: 'The drones moved on: they now mark the location the robot plans to visit next.' }
       ], function () {
         practiceMessage('Practice 2: the robot will turn on the lamp. Enter the actions from now on (Restore Previous Prediction brings back your earlier one), then submit.', {
@@ -564,7 +631,6 @@
       'Guided practice done! Read the yellow tips and click Next.');
       return;
     }
-    renderDone(PRACTICE_DONE_1.concat([{verb:'Move to',args:['lamp']},{verb:'Turn on',args:['lamp']}]));
     render(); setLocked(true);
     var goMain = function () {
       var url = new URL(location.href);
@@ -594,12 +660,16 @@
     button.type = 'button';
     button.dataset.id = id;
     button.style.visibility = 'hidden';
-    var name = labelFor(id);
+    var name = id === 'robot' ? 'Robot' : labelFor(id);
     button.setAttribute('aria-label', name);
     var label = document.createElement('span');
     label.textContent = name;
     button.appendChild(label);
-    button.onclick = function () { onPracticeItemClicked(id); };
+    if (id === 'robot') {   // hover label only, as in the main study: clicking the robot fills nothing
+      button.classList.add('hover-only');
+      button.tabIndex = -1;
+      button.setAttribute('aria-hidden', 'true');
+    } else button.onclick = function () { onPracticeItemClicked(id); };
     layer.appendChild(button);
     return button;
   }
@@ -667,6 +737,8 @@
         null, null, false);
       return { el: sb, text: guideTour[0].text, tour: true };
     }
+    var nextBtn = $('scene-next');
+    if (practiceCP === 1 && nextBtn && !nextBtn.hidden) return { el: nextBtn, text: 'Click Next to continue' };
     if (practiceCP !== 1) return null;   // practice 2: the participant does it alone (wrong plans still get a hint popup)
     if (confirmOpen) return { el: $('confirm-yes'), text: 'Click to send your plan' };
     if (!editable()) return null;
@@ -801,7 +873,7 @@
       if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
       var hit = event.data;
       if (hit && hit.type === 'practice_target') {
-        if (!Object.prototype.hasOwnProperty.call(PRACTICE_ITEMS, hit.id)) return;   // e.g. walls: not an item
+        if (hit.id !== 'robot' && !Object.prototype.hasOwnProperty.call(PRACTICE_ITEMS, hit.id)) return;   // e.g. walls: not an item
         var button = Array.from(layer.children).find(function (el) { return el.dataset.id === hit.id; }) || addPracticeTarget(layer, hit.id);
         // smaller things on top: a plate on a table, a lamp on a rug must win the hover/click over the furniture under them
         Object.assign(button.style, {left:hit.x+'%',top:hit.y+'%',width:hit.w+'%',height:hit.h+'%',visibility:'visible',
@@ -832,25 +904,19 @@
     // which practice this participant gets follows only the assigned drone count: 0 -> no drones, 1..7 -> the drone practice
     if (studyLog) studyLog.record('tutorial_kind', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
     renderDone([]);
-    // welcome popup -> tour of the four areas -> the task -> practice 1 with the pointer
+    // task popup -> drones / condition popup (two in a row at most) -> tour of the areas -> practice 1 popup -> the pointer
     setLocked(true);
     var drones = assignedDrones();
     practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next', skipTutorial: true });
-    if (drones) practiceMessage(DRONE_TEXT, { title: 'Drones', ok: 'Next', demo: true, blocks: DRONE_BLOCKS.concat([
+    if (drones) practiceMessage(DRONE_TEXT, { title: 'Drones', ok: 'Next', demo: true, then: function () { startTour(); }, blocks: DRONE_BLOCKS.concat([
       { p: '*Example above:* 3 drones are the robot\u2019s next 3 visits. Two fly to the same table and become one marker \u00d72.' }]) });
-    else practiceMessage(NO_DRONE_TEXT, { blocks: NO_DRONE_BLOCKS, title: 'Your condition', ok: 'Next' });
-    practiceMessage('First, a guided practice: the robot will move the plant to the brown table. Yellow tips show you each step. Then you will practice once on your own.', {
-      blocks: [
-        { kv: [['Robot\u2019s goal', 'Move the **plant** to the **brown table**.'], ['Your job', 'Predict the robot\u2019s actions, with **yellow tips** to guide you.']] },
-        { p: 'After this guided practice, you will practice **once on your own**.' }
-      ], title: 'Practice 1 \u2014 Guided', ok: 'I\u2019m ready', then: function () {
+    else practiceMessage(NO_DRONE_TEXT, { blocks: NO_DRONE_BLOCKS, title: 'Your condition', ok: 'Next', then: function () { startTour(); } });
+    var startTour = function () {
       startGuideTour([
         { el: area, text: 'This is the room where the robot works. Hover over a thing to see its name. Click it to use it in your prediction.' },
-        { el: function () { var l = $('practice-drones'); return l && !l.hidden && l.firstChild ? area : null; },
+        { el: function () { return assignedDrones() > 0 ? area : null; },   // drone conditions only (markers may still be flying in)
           text: 'The drones in the room fly to locations the robot plans to visit (one drone per visit). They do not show actions or their order, and the robot may do more than they show.' },
-        { el: $('done-area'), text: 'Actual Robot Actions: the actions the robot has really completed. It is empty because the robot has not started yet.' },
         { el: $('plan-box') || $('timeline-area'), text: 'Action Builder (Your Prediction): your guesses about the robot\u2019s future actions. Pick an action, then fill its blank: click the object in the room, or type its name to search. Your prediction does not control the robot.' },
-        { el: $('replay-bar'), text: 'Timeline: once the robot has moved, press \u25b6 or drag this bar to replay what it already did.' },
         { el: function () { return $('help-btn'); }, text: 'Help: press ? at any time to see the instructions again. It does not change your prediction.' }
       ], function () {
         practiceMessage('Practice 1: predict how the robot moves the plant to the brown table. Follow the yellow tips, then submit and watch.', {
@@ -861,7 +927,7 @@
                    'Press **Submit**, then **watch** what the robot does.'] }
           ], title: 'Practice 1 \u2014 Guided', ok: 'Start' });
       }, 'Read the yellow tips and click Next.');
-    } });
+    };
     setInterval(updateGuide, 250);   // follows Unity positions, scrolling, popups and the confirm box
   }
 
@@ -1022,7 +1088,8 @@
       row.classList.toggle('missing', miss.some(function (m) { return m.index === i; }));
     });
     $('confirm').hidden = false;
-    $('panel').inert = true;   // nothing behind the dialog (cards, Unity) can be clicked or focused
+    $('panel').inert = true;
+    updateSceneInteractive();   // nothing behind the dialog (cards, Unity) can be clicked or focused
     if (studyLog) studyLog.record('submit_confirm_open', {steps: n});
     $('confirm-back').focus();
   }
@@ -1033,6 +1100,7 @@
     confirmOpen = false;
     $('confirm').hidden = true;
     $('panel').inert = false;
+    updateSceneInteractive();
     if (cancelled) {
       if (metrics) metrics.submit_cancel_count++;
       if (studyLog) studyLog.record('submit_confirm_cancel', {steps: slots.length});
@@ -1295,9 +1363,10 @@
     if (tutorialMode || plantPractice) {
       setStatus(CP_INSTRUCTIONS[d.index] ? CP_INSTRUCTIONS[d.index].short : 'Predict the robot\u2019s future actions in order, then submit.');
     } else {
+      // the robot stopped: a Next button first (no popup appears on its own), then the instructions.
       // editing (and response_time_ms) starts when the instruction is dismissed; instruction_modal_ms = time on the modal
       setLocked(true);
-      var openedAt = performance.now();
+      var openedAt;
       var startEditing = function () {
         t0 = performance.now();
         metrics.editing_started_at = new Date().toISOString();
@@ -1305,13 +1374,19 @@
         setLocked(false);
         render();
       };
-      if (d.index === 1) {
-        practiceMessage(EXPERIMENT_TASK, { blocks: EXPERIMENT_TASK_BLOCKS, title: 'Your Task', flow: true, ok: 'Next' });
-        practiceMessage(unity.drone_count > 0 ? DRONE_TEXT : NO_DRONE_TEXT,
-          { blocks: unity.drone_count > 0 ? DRONE_BLOCKS : NO_DRONE_BLOCKS, title: unity.drone_count > 0 ? 'Drones' : 'No drones in your condition', ok: 'Next', then: function () {
-            showCheckpointInstruction(1, startEditing);
-          } });
-      } else showCheckpointInstruction(d.index, startEditing);
+      var cpIndex = d.index;
+      showSceneNext('Next \u2192', 'The robot stopped at a checkpoint. Click Next to continue.', function () {
+        openedAt = performance.now();
+        if (cpIndex === 1) {
+          // the task and what the drones mean (or that there are none) in one popup, then the checkpoint instruction
+          var dr = unity.drone_count > 0;
+          practiceMessage(EXPERIMENT_TASK + '\n\n' + (dr ? DRONE_TEXT : NO_DRONE_TEXT), { blocks: EXPERIMENT_TASK_BLOCKS.concat(
+            [{ h: dr ? 'Drones' : 'No drones in your condition' }], dr ? DRONE_BLOCKS : NO_DRONE_BLOCKS),
+            title: 'Your Task', flow: true, ok: 'Next', status: ROBOT_TASK + ' Read the task.', then: function () {
+              showCheckpointInstruction(1, startEditing);
+            } });
+        } else showCheckpointInstruction(cpIndex, startEditing);
+      });
     }
     tutorialEvent('checkpoint:' + d.index);   // 번호는 화면에 보이지 않는다 (테스트용 표식)
   }
@@ -2569,7 +2644,7 @@
     var planNote = document.createElement('p');
     planNote.className = 'section-note';
     planNote.id = 'plan-note';
-    planNote.textContent = 'These are your guesses about the robot\u2019s future actions. Your prediction does not control the robot.';
+    planNote.textContent = 'Your guesses about the robot\u2019s future actions (they do not control the robot).';
     box.appendChild(planNote);
     box.appendChild(allActionsCallout(true));
     box.appendChild($('timeline'));
@@ -2850,6 +2925,7 @@
       if (!editable() || !slots.length) return;
       $('clear-pop').hidden = false;
       $('panel').inert = true;
+      updateSceneInteractive();
       $('clear-cancel').focus();
     });
     $('clear-yes').addEventListener('click', function () { replacePrediction([], 'clear_all_count'); });
