@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1208a';
+  var BUILD_V = 'b1208b';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -605,6 +605,7 @@
     document.querySelector('.plant-room iframe').contentWindow.postMessage({type:'practice_run',cp:practiceCP},location.origin);
   }
 
+  var practiceFreePlay = false;   // after practice 2: exploring the room, Submit is off
   var PRACTICE_DONE_2 = PRACTICE_DONE_1.concat([{verb:'Move to',args:['lamp']},{verb:'Turn on',args:['lamp']}]);
   function practiceArrived() {
     practiceVisitsDone = practiceCP === 1 ? 2 : 3;   // visits made: plant + brown table, then the lamp
@@ -612,7 +613,9 @@
     replayRecording(false);
     replayMark('Practice checkpoint ' + practiceCP, 'checkpoint');   // red dot, like the real study
     renderDone(practiceCP === 1 ? PRACTICE_DONE_1 : PRACTICE_DONE_2);
-    showSceneNext('Next \u2192', 'The robot stopped. Click Next to continue.', practiceContinue);
+    // practice 1: Next (+ confirm) before the walkthrough; practice 2: straight to "Practice complete" (Next comes after exploring)
+    if (practiceCP === 1) showSceneNext('Next \u2192', 'The robot stopped. Click Next to continue.', practiceContinue);
+    else practiceContinue();
   }
   function practiceContinue() {
     if (practiceCP === 1) {
@@ -670,15 +673,21 @@
       });
     };
     var inStudy = new URLSearchParams(location.search).has('pid');
-    // tell Qualtrics, so a page refresh goes straight to the main study instead of repeating the practice
-    practiceMessage('Great job! You finished the practice. Now let\u2019s go to the main study.',
-      inStudy ? { ok: 'Go to main study', then: goMain } : { ok: 'OK' });
-    if (inStudy) {
-      var next = document.createElement('button');   // in case the popup was closed some other way
-      next.textContent = 'Go to main study';
-      next.onclick = goMain;
-      $('status-bar').append(' ',next);
-    }
+    // practice over: free exploration of the room (hover, click, cards, replay; no Submit) until they press Next
+    practiceMessage('Great job! You finished the practice. Take a moment to explore the room: hover over and click things, try the cards and the replay. Click Next when you are ready for the main study.', {
+      blocks: [{ p: '**Great job!** You finished the practice.' },
+               { ul: ['Take a moment to **explore the room**: hover over and click things, try the cards and the replay.',
+                      'Nothing you do now is used. The robot will not move again here.',
+                      'When you are ready, click **Next** (under the room) to go to the main study.'] }],
+      title: 'Practice complete', ok: 'Explore', then: function () {
+        practiceFreePlay = true;
+        submitted = false;
+        $('submit-btn').hidden = true;
+        setLocked(false);
+        render();
+        if (studyLog) studyLog.record('practice_free_play', {});
+        showSceneNext('Next \u2192', 'Explore the room as you like. Click Next when you are ready for the main study.', goMain);
+      } });
   }
 
   function addPracticeTarget(layer, id) {
@@ -1118,6 +1127,7 @@
   // Writing time keeps running while the dialog is open; the real submit happens only on "Yes, submit".
 
   function openConfirm() {
+    if (practiceFreePlay) return;
     if (!editable() || confirmOpen || $('submit-btn').disabled) return;
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     confirmOpen = true;
@@ -1157,7 +1167,7 @@
   }
 
   function submit() {
-    if (!editable()) return;
+    if (!editable() || practiceFreePlay) return;
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     if (plantPractice) { finishPracticePlan(); return; }
     var submittedUtc = new Date().toISOString();

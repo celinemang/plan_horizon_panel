@@ -760,3 +760,25 @@ body.modal-open #status-bar::after { visibility: hidden; }
 .replay-tip { position: fixed; z-index: 75; max-width: 240px; padding: 5px 8px; border-radius: 6px; background: #242230; color: #fff;
   font: 600 12px/1.3 system-ui, sans-serif; pointer-events: none; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25); }
 .replay-tip[hidden] { display: none; }
+
+/* ---------- Wide screens: the completed-actions column stays narrow, the right panel takes the spare width, larger text ---------- */
+@media (min-width: 1100px) {
+  .mode-board #main { grid-template-columns: minmax(0, calc((100vh - 20px - var(--replay-h)) * var(--unity-aspect, 1.058))) minmax(210px, 290px) minmax(400px, 1fr); }
+  .mode-board #main:has(> #done-area[hidden]) { grid-template-columns: minmax(0, calc((100vh - 20px - var(--replay-h)) * var(--unity-aspect, 1.058))) minmax(400px, 1fr); }
+
+  .mode-board #status-bar { font-size: 16px; }
+  .mode-board .section-note, .mode-board #plan-box #plan-note, #done-area .section-note { font-size: 13.5px; }
+  .mode-board .area-head h2, .mode-board #timeline-title, .mode-board #done-title { font-size: 17px; }
+  .mode-board .all-banner { font-size: 14px; }
+  .mode-board .step-verb { font-size: 15px; }
+  .mode-board .step-num { width: 28px; height: 28px; font-size: 14px; line-height: 28px; }
+  .mode-board .slot-btn, .mode-board .board-card .slot-btn { font-size: 15px; padding: 3px 10px; }
+  .mode-board .step-link { font-size: 12px; }
+  .mode-board .verb-chip { font-size: 15px; padding: 6px 14px; }
+  .mode-board #verb-bar .verb-bar-label { font-size: 13px; }
+  .mode-board #submit-btn { font-size: 17px; }
+  .mode-board .slot.empty .ghost, .mode-board .slot.empty.start .ghost { font-size: 15px; }
+  .mode-board .done-verb { font-size: 13px; }
+  .mode-board .done-what { font-size: 15px; }
+  #pick-note, .mode-board #places-prompt { font-size: 14.5px; }
+}
