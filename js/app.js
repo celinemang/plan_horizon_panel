@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1208b';
+  var BUILD_V = 'b1208g';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -227,14 +227,21 @@
 
   // ---------- "Next" after the robot stops: the next explanation waits until the participant continues ----------
   var sceneNextGo = null;
-  function showSceneNext(label, status, go) {
+  var sceneNextNoConfirm = false;
+  function showSceneNext(label, status, go, noConfirm) {
     var area = $('unity-area'), btn = $('scene-next');
     if (!area) { go(); return; }
     if (!btn) {
       btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'scene-next';
-      btn.addEventListener('click', function () { openNextConfirm(); });
+      btn.addEventListener('click', function () {
+        if (!sceneNextNoConfirm) { openNextConfirm(); return; }
+        var f = sceneNextGo; sceneNextGo = null;   // Start: nothing to rewatch yet, so no "are you sure?"
+        hideSceneNext();
+        if (studyLog) studyLog.record('scene_next', { label: btn.textContent });
+        if (f) f();
+      });
       $('next-confirm-back').addEventListener('click', function () { closeNextConfirm(true); });
       $('next-confirm-yes').addEventListener('click', function () {
         closeNextConfirm(false);
@@ -249,9 +256,20 @@
     btn.textContent = label;
     btn.hidden = false;
     sceneNextGo = go;
+    sceneNextNoConfirm = !!noConfirm;
     if (status) setStatus(status);
     btn.focus({ preventScroll: true });
   }
+  // a quiet note inside the room (top centre): part of the scene, not a popup; clicks go through it
+  function showSceneBanner(html) {
+    var area = $('unity-area'), el = $('scene-banner');
+    if (!area) return;
+    if (!el) { el = document.createElement('div'); el.id = 'scene-banner'; el.setAttribute('role', 'status'); }
+    area.appendChild(el);
+    el.innerHTML = html;
+    el.hidden = false;
+  }
+  function hideSceneBanner() { var b = $('scene-banner'); if (b) b.hidden = true; }
   function hideSceneNext() { var b = $('scene-next'); if (b) b.hidden = true; }
   // Next asks once more ("Are you sure?"), so nobody skips ahead by accident
   function openNextConfirm() {
@@ -592,18 +610,34 @@
         : 'Practice removing a card before submitting. Add an extra card and remove it with ×.');
       return;
     }
-    // Stage 1 (guided) is a demonstration: follow the tips to the shown plan. Stage 2 (independent): any prediction is accepted,
-    // the robot does its own task anyway (the experiment measures prediction, not control).
-    if (practiceCP === 1 && !practicePlanIs(PRACTICE_GOALS[1])) {
-      practiceMessage('Follow the yellow tips: Move to the plant, grab the plant, move to the brown table, place the plant on the brown table.');
-      return;
+    // Both stages: the plan must be the right answer to go on. After more than two wrong submissions (the third one), it goes
+    // on anyway and the right answer is shown, so nobody gets stuck in the tutorial.
+    var right = practicePlanIs(PRACTICE_GOALS[practiceCP]);
+    practiceFails[practiceCP] = practiceFails[practiceCP] || 0;
+    if (!right) {
+      practiceFails[practiceCP]++;
+      if (studyLog) studyLog.record('practice_wrong_submit', { stage: practiceCP, attempt: practiceFails[practiceCP], cards: buildResponse() });
+      if (practiceFails[practiceCP] <= PRACTICE_MAX_FAILS) {
+        var left = PRACTICE_MAX_FAILS + 1 - practiceFails[practiceCP];
+        practiceMessage((practiceCP === 1
+          ? 'Not quite. Follow the yellow tips: Move to the plant, grab the plant, move to the brown table, place the plant on the brown table.'
+          : 'Not quite. The robot will turn on the lamp. Think about what it has to do first, and check each step.') +
+          ' Fix your prediction and submit again.', { title: 'Try again', status: 'Not quite — fix your prediction and submit again (' + left + (left === 1 ? ' try' : ' tries') + ' left).' });
+        return;
+      }
     }
+    var after = right ? null : (practiceCP === 1
+      ? 'The right answer was: Move to Plant → Grab Plant → Move to Brown table → Place Plant at Brown table. Now watch what the robot does.'
+      : 'The right answer was: Move to Lamp → Turn on Lamp. Now watch what the robot does.');
+    if (studyLog) studyLog.record('practice_submit', { stage: practiceCP, correct: right, wrong_attempts: practiceFails[practiceCP] });
     submitted = true;
     render(); setLocked(true);
     replayRecording(true);
     setStatus(practiceCP === 1 ? 'Prediction submitted. Now watch what the robot actually does.' : 'Prediction submitted. Watch what the robot does.');
-    document.querySelector('.plant-room iframe').contentWindow.postMessage({type:'practice_run',cp:practiceCP},location.origin);
+    var run = function () { document.querySelector('.plant-room iframe').contentWindow.postMessage({type:'practice_run',cp:practiceCP},location.origin); };
+    if (after) practiceMessage(after, { title: 'Moving on', then: run }); else run();
   }
+  var PRACTICE_MAX_FAILS = 2, practiceFails = {};
 
   var practiceFreePlay = false;   // after practice 2: exploring the room, Submit is off
   var PRACTICE_DONE_2 = PRACTICE_DONE_1.concat([{verb:'Move to',args:['lamp']},{verb:'Turn on',args:['lamp']}]);
@@ -673,21 +707,18 @@
       });
     };
     var inStudy = new URLSearchParams(location.search).has('pid');
-    // practice over: free exploration of the room (hover, click, cards, replay; no Submit) until they press Next
-    practiceMessage('Great job! You finished the practice. Take a moment to explore the room: hover over and click things, try the cards and the replay. Click Next when you are ready for the main study.', {
-      blocks: [{ p: '**Great job!** You finished the practice.' },
-               { ul: ['Take a moment to **explore the room**: hover over and click things, try the cards and the replay.',
-                      'Nothing you do now is used. The robot will not move again here.',
-                      'When you are ready, click **Next** (under the room) to go to the main study.'] }],
-      title: 'Practice complete', ok: 'Explore', then: function () {
-        practiceFreePlay = true;
-        submitted = false;
-        $('submit-btn').hidden = true;
-        setLocked(false);
-        render();
-        if (studyLog) studyLog.record('practice_free_play', {});
-        showSceneNext('Next \u2192', 'Explore the room as you like. Click Next when you are ready for the main study.', goMain);
-      } });
+    // practice over: no popup over the room. A small card sits inside the scene (it never takes clicks) and the Next button
+    // waits under it; meanwhile free exploration (hover, click, cards, replay; no Submit).
+    practiceFreePlay = true;
+    submitted = false;
+    $('submit-btn').hidden = true;
+    setLocked(false);
+    render();
+    if (studyLog) studyLog.record('practice_free_play', {});
+    showSceneBanner('<b>\u2713 Practice complete \u2014 great job!</b><span>Explore freely: hover and click things, try the cards and the replay. Nothing here is recorded.</span>');
+    showSceneNext('Next \u2192', 'Practice complete! Explore the room as you like. Click Next when you are ready for the main study.', function () {
+      hideSceneBanner(); goMain();
+    });
   }
 
   function addPracticeTarget(layer, id) {
@@ -775,7 +806,7 @@
     }
     var nextBtn = $('scene-next');
     if (practiceCP === 1 && nextBtn && !nextBtn.hidden) return { el: nextBtn, text: 'Click Next to continue' };
-    if (practiceCP !== 1) return null;   // practice 2: the participant does it alone (wrong plans still get a hint popup)
+    if (practiceCP !== 1) return null;   // practice 2: the participant does it alone (a wrong plan gets a Try again popup)
     if (confirmOpen) return { el: $('confirm-yes'), text: 'Click to send your plan' };
     if (!editable()) return null;
     var goals = PRACTICE_GOALS[practiceCP] || [], i, t = currentTarget();
@@ -1425,7 +1456,9 @@
         render();
       };
       var cpIndex = d.index;
-      showSceneNext('Next \u2192', 'The robot stopped at a checkpoint. Click Next to continue.', function () {
+      // the first checkpoint comes before the robot has done anything: Start, not Next
+      showSceneNext(cpIndex === 1 ? 'Start \u2192' : 'Next \u2192', cpIndex === 1 ? 'The robot is about to start. Click Start to begin.'
+        : 'The robot stopped at a checkpoint. Click Next to continue.', function () {
         openedAt = performance.now();
         if (cpIndex === 1) {
           // the task and what the drones mean (or that there are none) in one popup, then the checkpoint instruction
@@ -1436,7 +1469,7 @@
               showCheckpointInstruction(1, startEditing);
             } });
         } else showCheckpointInstruction(cpIndex, startEditing);
-      });
+      }, cpIndex === 1);
     }
     tutorialEvent('checkpoint:' + d.index);   // 번호는 화면에 보이지 않는다 (테스트용 표식)
   }
@@ -2264,8 +2297,10 @@
     }
     return null;
   }
+  // still clickable in the kitchen (and still a valid id), just not offered in the name search
+  var SEARCH_HIDDEN = ['counter', 'rice_cooker'];
   function searchEntries() {
-    var out = boardItems().map(function (o) { return { key: o.id, label: o.label, id: o.id, alias: null }; });
+    var out = boardItems().filter(function (o) { return SEARCH_HIDDEN.indexOf(o.id) === -1; }).map(function (o) { return { key: o.id, label: o.label, id: o.id, alias: null }; });
     Object.keys(vocab.aliases || {}).forEach(function (k) {
       var a = vocab.aliases[k];
       out.push({ key: k, label: a.label, id: a.id, alias: k });
@@ -2774,7 +2809,8 @@
     if (!note) return;
     var miss = missingFields(), text = '';
     if (editable()) {
-      if ($('submit-btn').disabled && miss.length) text = 'To submit, complete the missing selection: ' + missingText(miss[0]) + '.';
+      if ($('submit-btn').disabled && !slots.length) text = 'Add at least one action to submit.';
+      else if ($('submit-btn').disabled && miss.length) text = 'To submit, complete the missing selection: ' + missingText(miss[0]) + '.';
       else if (miss.length) text = missingText(miss[0]) + (miss.length > 1 ? ' (and ' + (miss.length - 1) + ' more)' : '') + '. You can complete it or submit as it is.';
       else if (!slots.length) text = 'Your prediction is empty. Add the actions you expect, or submit an empty prediction.';
       else text = 'Your prediction has ' + slots.length + (slots.length === 1 ? ' action' : ' actions') + '. A short prediction is fine.';
@@ -2904,7 +2940,7 @@
   }
 
   function updateSubmit() {
-    $('submit-btn').disabled = !editable() || (((plantPractice && practiceCP === 1) || tutorialMode) && config.requireComplete && !isComplete());
+    $('submit-btn').disabled = !editable() || (plantPractice && !isComplete()) || (tutorialMode && config.requireComplete && !isComplete());
     updateSubmitNote();
     $('clear-prediction').disabled = !editable() || !slots.length;
     $('restore-previous').disabled = !editable();

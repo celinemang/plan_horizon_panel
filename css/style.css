@@ -782,3 +782,14 @@ body.modal-open #status-bar::after { visibility: hidden; }
   .mode-board .done-what { font-size: 15px; }
   #pick-note, .mode-board #places-prompt { font-size: 14.5px; }
 }
+
+/* "Practice complete" note inside the room: part of the scene, not a popup (clicks pass through it) */
+#scene-banner { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 39; max-width: min(88%, 520px);
+  display: flex; flex-direction: column; gap: 3px; padding: 9px 16px; border: 2px solid var(--ink); border-radius: 10px;
+  background: rgba(255, 252, 240, 0.94); color: var(--ink); font: 500 14px/1.35 system-ui, sans-serif; text-align: center;
+  box-shadow: 3px 3px 0 rgba(36, 34, 48, 0.85); pointer-events: none; animation: scene-banner-in 260ms ease-out; }
+#scene-banner b { font-weight: 800; font-size: 15px; color: #2f7a3e; }
+#scene-banner[hidden] { display: none; }
+#unity-area.scene-locked #scene-banner { opacity: 0.55; }
+@keyframes scene-banner-in { from { opacity: 0; transform: translate(-50%, -6px); } }
+@media (prefers-reduced-motion: reduce) { #scene-banner { animation: none; } }

@@ -286,10 +286,6 @@
     "chopping_board": {
       "label": "Chopping board",
       "id": "board"
-    },
-    "cooktop": {
-      "label": "Cooktop",
-      "id": "stove"
     }
   },
   "response_vocabulary_version": "pour-v2"
