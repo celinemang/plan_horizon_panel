@@ -118,6 +118,7 @@
       var n = frames.length;
       if (n < 2) return;
       i = Math.max(0, Math.min(n - 1, i | 0));
+      if (i >= n - 1) { goLive(how === 'drag' ? 'drag_end' : how + '_end'); return; }   // the right end is now: back to Live
       if (live) log('replay_open', { how: how, frames: n });
       live = false;
       pos = i;
@@ -146,12 +147,16 @@
     }
 
     playBtn.addEventListener('click', function () { if (playing) { stopPlay(); log('replay_pause', { frame: pos }); update(); } else play(); });
-    liveBtn.addEventListener('click', function () { goLive('button'); });
-    range.addEventListener('input', function () { scrubbing = true; stopPlay(); seek(+range.value, 'drag'); });
+    liveBtn.addEventListener('click', function () { scrubbing = false; goLive('button'); });
+    range.addEventListener('input', function () {
+      stopPlay();
+      if (+range.value >= frames.length - 1) { scrubbing = false; goLive('drag_end'); return; }   // dragged to the right end: Live
+      scrubbing = true; seek(+range.value, 'drag');
+    });
     range.addEventListener('change', function () {
       scrubbing = false;
       if (+range.value >= frames.length - 1) goLive('drag_end');
-      else log('replay_seek', { frame: pos, frames: frames.length });
+      else if (!live) log('replay_seek', { frame: pos, frames: frames.length });
       update();
     });
 

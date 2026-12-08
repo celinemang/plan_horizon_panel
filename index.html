@@ -92,6 +92,16 @@
       </div>
     </div>
   </div>
+  <div id="next-confirm" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="next-confirm-title" aria-describedby="next-confirm-text">
+    <div class="confirm-box">
+      <h3 id="next-confirm-title">Are you sure you want to continue?</h3>
+      <p id="next-confirm-text">Before you go on, you can still replay what the robot did with the timeline under the scene.</p>
+      <div class="confirm-actions">
+        <button id="next-confirm-back" type="button">Go back</button>
+        <button id="next-confirm-yes" type="button">Yes, continue</button>
+      </div>
+    </div>
+  </div>
   <div id="help-backdrop" class="popup-backdrop" hidden aria-hidden="true"></div>
   <div id="help-pop" hidden role="dialog" aria-labelledby="help-title">
     <button id="help-x" class="modal-x" type="button" aria-label="Close help">&times;</button>
@@ -111,7 +121,7 @@
   </div>
   <p id="idle-note" hidden>Waiting for the study to start. This panel is meant to be opened inside the survey (or through mock_parent.html when testing).</p>
   <script src="js/study-log.js?v=2"></script>
-  <script src="js/replay.js?v=4"></script>
-  <script src="js/app.js?v=b1207x"></script>
+  <script src="js/replay.js?v=5"></script>
+  <script src="js/app.js?v=b1208a"></script>
 </body>
 </html>

@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1207x';
+  var BUILD_V = 'b1208a';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -205,7 +205,7 @@
   // while the replay shows the past; they come back by themselves when all of that is over (e.g. Live is pressed).
   function sceneInteractive() {
     var open = function (id) { var el = $(id); return !!el && !el.hidden; };
-    return !robotMoving && !practiceMsgOpen && !confirmOpen && !open('help-pop') && !open('clear-pop') && (!replay || replay.isLive());
+    return !robotMoving && !practiceMsgOpen && !confirmOpen && !open('help-pop') && !open('clear-pop') && !open('next-confirm') && (!replay || replay.isLive());
   }
   var sceneLocked = null;
   function updateSceneInteractive() {
@@ -234,12 +234,16 @@
       btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'scene-next';
-      btn.addEventListener('click', function () {
+      btn.addEventListener('click', function () { openNextConfirm(); });
+      $('next-confirm-back').addEventListener('click', function () { closeNextConfirm(true); });
+      $('next-confirm-yes').addEventListener('click', function () {
+        closeNextConfirm(false);
         var f = sceneNextGo; sceneNextGo = null;
         hideSceneNext();
         if (studyLog) studyLog.record('scene_next', { label: btn.textContent });
         if (f) f();
       });
+      $('next-confirm').addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNextConfirm(true); });
     }
     area.appendChild(btn);   // last child: above the replay view
     btn.textContent = label;
@@ -249,6 +253,25 @@
     btn.focus({ preventScroll: true });
   }
   function hideSceneNext() { var b = $('scene-next'); if (b) b.hidden = true; }
+  // Next asks once more ("Are you sure?"), so nobody skips ahead by accident
+  function openNextConfirm() {
+    if (!sceneNextGo) return;
+    $('next-confirm').hidden = false;
+    $('panel').inert = true;
+    applyPopupPolicy();
+    if (studyLog) studyLog.record('scene_next_confirm_open', {});
+    $('next-confirm-back').focus();
+  }
+  function closeNextConfirm(back) {
+    if ($('next-confirm').hidden) return;
+    $('next-confirm').hidden = true;
+    $('panel').inert = false;
+    updateSceneInteractive();
+    if (back) {
+      if (studyLog) studyLog.record('scene_next_confirm_cancel', {});
+      var b = $('scene-next'); if (b && !b.hidden) b.focus({ preventScroll: true });
+    }
+  }
   setInterval(updateSceneInteractive, 400);   // safety net: whatever path opened or closed something, the gate catches up
 
   // ---------- Popup policy (one place for every popup) ----------
@@ -264,7 +287,7 @@
   function popupBlur() { return !observingRobotMotion(); }
   function applyPopupPolicy() {
     var noBlur = !popupBlur();
-    ['practice-pop', 'help-backdrop', 'clear-pop', 'confirm'].forEach(function (id) {
+    ['practice-pop', 'help-backdrop', 'clear-pop', 'confirm', 'next-confirm'].forEach(function (id) {
       var el = $(id);
       if (el) el.classList.toggle('no-blur', noBlur);
     });
@@ -615,9 +638,11 @@
       // short tour of the area that just filled up (its timeline help included), then practice 2 on their own (no pointer)
       startGuideTour([
         { el: $('done-area'), text: 'Actual Robot Actions \u2014 Already Completed: what the robot really did (not your prediction). It grows every time the robot stops.' },
-        { el: $('replay-bar'), text: 'Timeline: press \u25b6 or drag the bar to replay those completed actions (it does not control the robot). Blue dots are completed actions, red dots are checkpoints; hover a dot to see what it is. Live comes back to now.' },
+        { el: $('replay-bar'), noBlur: true, avoid: 'unity-area', text: 'Timeline: press \u25b6 or drag the bar to replay those completed actions (it does not control the robot). Blue dots are completed actions, red dots are checkpoints; hover a dot to see what it is. Live comes back to now.' },
         { el: function () { var l = $('practice-drones'); return l && !l.hidden && l.firstChild ? $('unity-area') : null; }, text: 'The drones moved on: they now mark the location the robot plans to visit next.' }
       ], function () {
+        setLocked(true);   // the plan stays locked until the Practice 2 popup is read
+        showSceneNext('Next \u2192', 'Click Next when you are ready for Practice 2.', function () {
         practiceMessage('Practice 2: the robot will turn on the lamp. Enter the actions from now on (Restore Previous Prediction brings back your earlier one), then submit.', {
           blocks: [
             { kv: [['Robot\u2019s goal', 'Turn on the **lamp**.'], ['Your job', 'Update your prediction **on your own**.']] },
@@ -626,7 +651,8 @@
                    'Make it contain only the actions the robot will do **from now on**, then press **Submit**.',
                    '**No tips** this time. Press **?** at the top right if you need help.'] },
             { note: 'Any prediction is fine: the robot follows its *own* plan.' }
-          ], title: 'Practice 2 \u2014 On your own', ok: 'Let\u2019s go' });
+          ], title: 'Practice 2 \u2014 On your own', ok: 'Let\u2019s go', then: function () { setLocked(false); render(); } });
+        });
       },
       'Guided practice done! Read the yellow tips and click Next.');
       return;
@@ -727,7 +753,8 @@
   function practiceGuideTarget() {
     if (!$('practice-pop').hidden || !$('help-pop').hidden) return null;   // a centred popup is open: no pointer over it
     if (guideTour.length && !guideTourLock && !tourEl(guideTour[guideTourAt])) stepGuideTour(1);   // its box is gone (they went on)
-    if (guideTour.length) return { el: tourEl(guideTour[guideTourAt]), text: guideTour[guideTourAt].text, tour: true };
+    if (guideTour.length) { var cur = guideTour[guideTourAt];
+      return { el: tourEl(cur), text: cur.text, tour: true, noBlur: !!cur.noBlur, avoid: cur.avoid ? $(cur.avoid) : null }; }
     // the first time a step's blank turns into a search box, explain it (once)
     var sb = document.querySelector('#timeline .slot-inline-search');
     if (practiceCP === 1 && sb && !searchTipShown) {
@@ -835,7 +862,7 @@
     var g = practiceGuideTarget();
     var r = g && g.el && g.el.getBoundingClientRect();
     var visible = r && r.width > 0 && r.height > 0 && (!g.scene || g.el.style.visibility !== 'hidden');
-    placeGuideDim(visible && g.tour ? r : null);
+    placeGuideDim(visible && g.tour && !g.noBlur ? r : null);   // noBlur: e.g. the timeline step, the scene stays visible
     if (guideOn && guideOn !== (visible ? g.el : null)) guideOn.classList.remove('guide-target');
     if (!visible) { guideEl.hidden = true; guideOn = null; guideOk = null; return; }
     guideOn = g.el;
@@ -855,9 +882,22 @@
     var below = fitsBelow || !fitsAbove;
     var cx = r.left + r.width / 2;
     var left = Math.max(8, Math.min(cx - w / 2, window.innerWidth - w - 8));
+    var top = inside ? Math.min(r.bottom, window.innerHeight) - h - 24 : below ? r.bottom + gap : r.top - gap - h;
+    var side = false;
+    if (g.avoid) {   // must not cover this element (the Unity view): below the target, else beside the element on the right
+      var av = g.avoid.getBoundingClientRect();
+      var overlaps = function (L, T) { return L < av.right && L + w > av.left && T < av.bottom && T + h > av.top; };
+      if (fitsBelow) { below = true; inside = false; top = r.bottom + gap; }
+      if (overlaps(left, top)) {
+        side = true; inside = false;
+        left = Math.min(av.right + gap, window.innerWidth - w - 8);
+        top = Math.max(8, Math.min(r.top + r.height / 2 - h / 2, window.innerHeight - h - 8));
+      }
+    }
     guideEl.style.left = left + 'px';
-    guideEl.style.top = (inside ? Math.min(r.bottom, window.innerHeight) - h - 24 : below ? r.bottom + gap : r.top - gap - h) + 'px';
+    guideEl.style.top = top + 'px';
     guideEl.classList.toggle('inside', inside);
+    guideEl.classList.toggle('side', side);
     guideEl.style.setProperty('--arrow-x', Math.max(14, Math.min(cx - left, w - 14)) + 'px');
     guideEl.classList.toggle('above', !below);
   }
