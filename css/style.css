@@ -273,7 +273,7 @@ h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-
   grid-template-columns: minmax(0, 1fr); gap: 6px; align-content: start; }
 .mode-board #plan-box { grid-area: 7 / -2; min-height: 0; display: flex; flex-direction: column; border: 2px dashed var(--ink-soft); border-radius: 12px; background: var(--panel); overflow: hidden; }
 .mode-board #plan-box #timeline { flex: 1 1 auto; min-height: 96px; margin: 0; padding: 10px 10px 4px; border: 0; border-radius: 0; background: transparent; overflow-y: auto; }
-.mode-board #plan-box #verb-bar { flex: none; margin: 0; padding: 6px 10px 10px; gap: 6px; }
+.mode-board #plan-box #verb-bar { flex: none; grid-column: 1 / -1; margin: 0; padding: 4px 0 2px; gap: 6px; }
 .mode-board #plan-box.slot-search-open #verb-bar { margin-top: 62px; }
 .mode-board #plan-box .slot.empty.end, .mode-board #plan-box .slot.empty.end .ghost { min-height: 10px; border: 0; padding: 0; }
 .mode-board #plan-box .slot.empty.end.over .ghost, .mode-board #plan-box .slot.empty.end.drop-before .ghost { min-height: 24px; border: 2px dashed var(--accent); }
@@ -794,3 +794,8 @@ body.modal-open #status-bar::after { visibility: hidden; }
 #unity-area.scene-locked #scene-banner { opacity: 0.55; }
 @keyframes scene-banner-in { from { opacity: 0; transform: translate(-50%, -6px); } }
 @media (prefers-reduced-motion: reduce) { #scene-banner { animation: none; } }
+/* status message (e.g. "The robot is about to start. Click Start to begin.") in a yellow box so it stands out */
+#status-bar:not(.error) { background: #fff4d6; border-color: #e0a526; }
+#status-bar .status-goal { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; align-items: baseline; margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #e8c77a; }
+#status-bar .status-goal dt { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: #8a5a00; }
+#status-bar .status-goal dd { margin: 0; font-size: 15px; font-weight: 700; color: var(--ink); }

@@ -1105,11 +1105,28 @@
 
   // ---------- 상태 표시줄 / 잠금 ----------
 
+  // Status box: the current message, and (main study) the robot's goal + your job as two labelled rows under it, always on screen.
   function setStatus(text, isError) {
     var bar = $('status-bar');
-    bar.textContent = text || '';
+    bar.textContent = '';
     bar.hidden = !text;
     bar.classList.toggle('error', !!isError);
+    if (!text) return;
+    var showGoal = !isError && !tutorialMode;
+    if (showGoal && text.indexOf(ROBOT_TASK) === 0) text = text.slice(ROBOT_TASK.length).trim();   // the goal row below says it already
+    var msg = document.createElement('div');
+    msg.className = 'status-msg';
+    msg.textContent = text;
+    bar.appendChild(msg);
+    if (!showGoal) return;
+    var rows = document.createElement('dl');
+    rows.className = 'status-goal';
+    [['Robot\u2019s goal', 'Coffee making: the robot makes coffee.'], ['Your job', 'Predict what the robot will do.']].forEach(function (r) {
+      var dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = r[0]; dd.textContent = r[1];
+      rows.appendChild(dt); rows.appendChild(dd);
+    });
+    bar.appendChild(rows);
   }
 
   function setLocked(on) {
@@ -2698,6 +2715,7 @@
     });
   }
 
+  var verbBarEl = null;   // the "+ Add step" chips: kept as the LAST item of the card list (re-attached after every render)
   function renderVerbBar() {
     var bar = document.createElement('div');
     bar.id = 'verb-bar';
@@ -2721,8 +2739,8 @@
       });
       bar.appendChild(b);
     });
-    // The chips live INSIDE the plan box, right under the last card (where a new card appears).
-    // #plan-box = dashed box: the card list (#timeline, scrolls) + the chips (always visible at the bottom when the list is long).
+    // The chips live INSIDE the card list, right under the last card (where a new card appears): adding cards pushes them down.
+    // #plan-box = dashed box: note + the card list (#timeline, scrolls; its last child is the chips).
     var box = document.createElement('div');
     box.id = 'plan-box';
     $('timeline-area').insertBefore(box, $('timeline'));
@@ -2733,7 +2751,8 @@
     box.appendChild(planNote);
     box.appendChild(allActionsCallout(true));
     box.appendChild($('timeline'));
-    box.appendChild(bar);
+    verbBarEl = bar;
+    $('timeline').appendChild(bar);
   }
 
   // ---------- 화면: places 모드 (이미지 타일 그리드) ----------
@@ -2853,6 +2872,7 @@
       slot.addEventListener('drop', function (e) { onDrop(i, e); });
       tl.appendChild(slot);
     });
+    if (verbBarEl) tl.appendChild(verbBarEl);   // chips right under the last card
     if (!slots.length && inputMode !== 'board') {
       var hint = document.createElement('div');
       hint.className = 'timeline-hint';
