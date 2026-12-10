@@ -566,8 +566,9 @@ body.tutorial #status-bar.error ~ #coach { display: none; }
 #practice-pop-text { white-space: pre-line; font-weight: 500; }
 #practice-pop-flow { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; font-weight: 700; }
 #practice-pop-flow li { padding: 3px 9px; border: 2px solid var(--ink); border-radius: 999px; background: #fff6d6; }
-#practice-pop-flow li + li::before { content: "\2192"; margin: 0 6px 0 -2px; color: var(--ink-soft); }
-#practice-pop-flow li + li { position: relative; }
+/* the arrow sits between the ovals, outside their border */
+#practice-pop-flow li + li { position: relative; margin-left: 18px; }
+#practice-pop-flow li + li::before { content: "\2192"; position: absolute; left: -19px; top: 50%; transform: translateY(-50%); width: 18px; text-align: center; color: var(--ink-soft); }
 /* tour: everything except the explained element is dimmed and blurred (4 panels around it); they also block stray clicks */
 .guide-dim { position: fixed; z-index: 66; background: rgba(43, 42, 51, 0.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
 .guide-dim[hidden] { display: none; }

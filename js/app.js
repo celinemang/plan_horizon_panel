@@ -73,7 +73,7 @@
   // Unity build version: change it with every new Unity build (practice-player.html and unity/index.html use it for their file URLs).
   // Change index.html's js/app.js?v= to the same value: GitHub Pages lets browsers cache app.js for 10 minutes, and a stale app.js
   // asks for the Unity files with the OLD version, mixing cached and new build files (e.g. "Maximum call stack size exceeded").
-  var BUILD_V = 'b1208g';
+  var BUILD_V = 'b1209g';
 
   // Practice room items: every clickable object in the Unity practice scene (ids = ClickableItem.itemId).
   // Only plant / brown_table / lamp are needed; the rest are there so hovering, clicking and searching work like the real task.
@@ -1618,7 +1618,7 @@
     setLocked(true);
     render();   // 로딩 중에도 (잠긴 채로) 타임라인과 타일이 보이도록
     var scene = q.get('scene');   // kitchen scene: '1' = CoffeeKitchen_v1, '2' = CoffeeKitchen_v2; missing = Unity's first scene (old links)
-    var pairOk = tutorialMode ? (variant === 'T1' && drones === '0') : (/^[0-7]$/.test(drones) && /^[LS][1-4]$/.test(variant) && (scene === null || /^[12]$/.test(scene)));
+    var pairOk = tutorialMode ? (variant === 'T1' && drones === '0') : (/^[0-7]$/.test(drones) && /^P[1-3]$/.test(variant) && (scene === null || /^[12]$/.test(scene)));
     if (!pairOk) {
       sendToParent({ type: 'unity_error', trial_id: pid, message: 'invalid drones/variant parameters' });
       setStatus('Setup error: invalid study parameters.', true);
