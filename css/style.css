@@ -585,9 +585,10 @@ body.modal-open #status-bar::after { visibility: hidden; }
 /* submit feedback */
 #submit-why { margin: 6px 2px 0; font-size: 12px; line-height: 1.35; color: var(--ink-soft); }
 #submit-why:empty { display: none; }
-#submit-why.warn { color: #8a5a00; font-weight: 600; }
+#submit-why.warn { color: #c0392b; font-weight: 700; }
 .mode-board #submit-why { grid-area: 9 / -2; }
-.step-row.missing .slot-btn.empty, .step-row.needs-action .slot-btn.empty { box-shadow: 0 0 0 2px #e0a100 inset; }
+.step-row.missing .slot-btn.empty { box-shadow: 0 0 0 2px #d64545 inset; background: #fff1f0; }
+.step-row.needs-action .slot-btn.empty { box-shadow: 0 0 0 2px #e0a100 inset; }
 /* drag and drop: the dragged card is lifted, the gap it will land in opens up with a bar */
 .board-card.dragging { opacity: 0.75; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.25); transform: scale(1.02); }
 .mode-board .slot { transition: padding 120ms ease; }

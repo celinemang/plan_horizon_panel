@@ -39,6 +39,7 @@
   function startTrial(n, keepPlan) {
     insertAfter = null;
     if (!keepPlan) slots = [];
+    trialSeq++;   // cards kept from before count as 'restored' at this checkpoint
     maxSteps = n == null ? Infinity : n;
     metrics = {
       opened_at: new Date().toISOString(),
@@ -163,8 +164,24 @@
       blocks: [{ p: intro }, { kv: [ROBOT_GOAL_ROW, ['Your job', 'Predict what the robot will do.']] }, { p: 'Are you ready to begin the experiment?' }],
       title: 'Main study', ok: 'I am ready — start experiment', then: start });
   }
+  // Tutorial (practice) start / end wall-clock times. The practice reloads into the main study, so they live in this
+  // browser's storage (per pid) and are copied into every checkpoint's metrics (-> __js_cpN in Qualtrics).
+  function tutorialTimesKey() { return 'hri-tutorial-times:' + (new URLSearchParams(location.search).get('pid') || 'no-pid'); }
+  function readTutorialTimes() {
+    try { return JSON.parse(window.localStorage.getItem(tutorialTimesKey())) || null; } catch (err) { return null; }
+  }
+  function markTutorial(field, extra) {
+    var t = readTutorialTimes() || {};
+    if (field === 'started_at' && t.started_at) return;   // a reload during the practice keeps the first start
+    t[field] = new Date().toISOString();
+    Object.assign(t, extra || {});
+    if (t.started_at && t.ended_at) t.duration_ms = Date.parse(t.ended_at) - Date.parse(t.started_at);
+    try { window.localStorage.setItem(tutorialTimesKey(), JSON.stringify(t)); } catch (err) {}
+    if (studyLog) studyLog.record(field === 'started_at' ? 'tutorial_start' : 'tutorial_end', t);
+  }
   function skipTutorialPractice(event) {
     event.preventDefault();
+    markTutorial('ended_at', { skipped: true });
     if (studyLog) studyLog.record('tutorial_skipped', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none' });
     var url = new URL(location.href);
     url.searchParams.delete('practice');
@@ -701,6 +718,7 @@
       url.searchParams.set('practice_done','1');
       // (no comprehension questions: removed at the researcher's request, 2026-11-30)
       mainStudyTransition('The practice is over.', function () {
+        markTutorial('ended_at', { skipped: false });
         if (inStudy) sendToParent({ type: 'practice_done', pid: new URLSearchParams(location.search).get('pid'),
           tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
         location.replace(url.href);
@@ -983,6 +1001,7 @@
     startCheckpoint({trial_id:'plant-practice', checkpoint_id:'practice', entities:{}});
     // which practice this participant gets follows only the assigned drone count: 0 -> no drones, 1..7 -> the drone practice
     if (studyLog) studyLog.record('tutorial_kind', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none', assigned_drones: assignedDrones() });
+    markTutorial('started_at', { tutorial_kind: assignedDrones() > 0 ? 'drones' : 'none' });
     renderDone([]);
     // task popup -> drones / condition popup (two in a row at most) -> tour of the areas -> practice 1 popup -> the pointer
     setLocked(true);
@@ -1021,6 +1040,7 @@
 
   // Called from render() (every edit ends there) and from the dropdown select handler (the one edit without render).
   function recordHistory() {
+    if (editable()) stampCards();
     var now = JSON.stringify(slots);
     if (now === history.current) return;
     history.past.push(history.current);
@@ -1089,7 +1109,38 @@
   function newItem(verbId) {
     var params = {};
     verbsById[verbId].params.forEach(function (p) { params[p.name] = ''; });
-    return { verb: verbId, params: params };
+    return { verb: verbId, params: params, t: { fresh: true } };
+  }
+
+  // ---------- Card timing (TIMING_SCHEMA_VERSION; see TIMING_DATA.md) ----------
+  // Each card carries t = {seq, added_ms, edited_ms, origin, key}: ms since editing started at this checkpoint (t0).
+  // origin: 'added' = made here with + Add step; 'restored' = brought back from an earlier prediction / carried over.
+  // Stamped from recordHistory(), which every edit passes through. Undo/redo restores the stamps with the cards.
+  var TIMING_SCHEMA_VERSION = 'timing-1';
+  var trialSeq = 0;
+  function cardKey(item) { return JSON.stringify([item.verb, item.params]); }
+  function stampCards() {
+    var now = Math.max(0, Math.round(performance.now() - t0));
+    slots.forEach(function (item) {
+      if (!item || !item.verb) return;
+      var t = item.t;
+      if (!t || t.seq !== trialSeq) {
+        item.t = { seq: trialSeq, added_ms: now, edited_ms: now, origin: t && t.fresh ? 'added' : 'restored', key: cardKey(item) };
+      } else if (t.key !== cardKey(item)) {
+        t.edited_ms = now; t.key = cardKey(item);
+      }
+    });
+  }
+  function cardTimes() {
+    stampCards();
+    return slots.map(function (item, i) {
+      var t = item && item.t;
+      return { slot: i, added_ms: t ? t.added_ms : null, last_edit_ms: t ? t.edited_ms : null, origin: t ? t.origin : null };
+    });
+  }
+  // cards without their timing stamps (stored predictions keep their earlier shape)
+  function plainCards() {
+    return slots.map(function (item) { return { verb: item.verb, params: JSON.parse(JSON.stringify(item.params)) }; });
   }
 
   function buildResponse() {
@@ -1180,8 +1231,7 @@
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     confirmOpen = true;
     var n = slots.length, miss = missingFields();
-    $('confirm-count').textContent = n === 0 ? 'Your prediction is empty. Submit without any predicted actions?' : 'Your prediction has ' + n + (n === 1 ? ' step.' : ' steps.') +
-      (miss.length ? ' ' + miss.map(missingText).join('; ') + ' \u2014 not selected yet (it is saved as unspecified).' : '');
+    $('confirm-count').textContent = n === 0 ? 'Your prediction is empty. Submit without any predicted actions?' : 'Your prediction has ' + n + (n === 1 ? ' step.' : ' steps.');
     document.querySelectorAll('#timeline .step-row').forEach(function (row, i) {
       row.classList.toggle('missing', miss.some(function (m) { return m.index === i; }));
     });
@@ -1220,6 +1270,10 @@
     if (plantPractice) { finishPracticePlan(); return; }
     var submittedUtc = new Date().toISOString();
     submitted = true;
+    metrics.timing_schema_version = TIMING_SCHEMA_VERSION;
+    metrics.submitted_at = submittedUtc;
+    metrics.card_times = cardTimes();   // one per card, same order as the response
+    metrics.tutorial = readTutorialTimes();   // {started_at, ended_at, duration_ms, skipped, tutorial_kind} or null
     metrics.total_ms = Math.round(performance.now() - t0);
     metrics.response_time_ms = metrics.total_ms;   // prediction-editing time: from dismissing the checkpoint instruction to Submit
     metrics.checkpoint_total_ms = metrics.response_time_ms + (metrics.instructions_ms || 0);   // incl. the instruction popups
@@ -1230,8 +1284,8 @@
     metrics.response_vocabulary_version = vocab.response_vocabulary_version || 'legacy';
     var response = buildResponse();
     if (unity && !tutorialMode) {
-      checkpointSubmissions[unity.cp.index] = JSON.parse(JSON.stringify(slots));
-      metrics.final_prediction = JSON.parse(JSON.stringify(slots));
+      checkpointSubmissions[unity.cp.index] = plainCards();
+      metrics.final_prediction = plainCards();
     }
     render();   // 제출 후 잠금 상태 반영 (Submit 비활성화, Toolbox 흐리게)
     showDebug(response);
@@ -1477,6 +1531,7 @@
       showSceneNext(cpIndex === 1 ? 'Start \u2192' : 'Next \u2192', cpIndex === 1 ? 'The robot is about to start. Click Start to begin.'
         : 'The robot stopped at a checkpoint. Click Next to continue.', function () {
         openedAt = performance.now();
+        metrics.next_clicked_at = new Date().toISOString();   // Start / Next pressed: the instruction popup opens
         if (cpIndex === 1) {
           // the task and what the drones mean (or that there are none) in one popup, then the checkpoint instruction
           var dr = unity.drone_count > 0;
@@ -1613,7 +1668,11 @@
     unity.completeSeen = true;
     replayRecording(false);
     tutorialEvent('complete');
-    sendToParent({ type: 'run_complete', trial_id: unity.pid, run_log: d.run_log });
+    // the panel's own clock, added beside Unity's log (Qualtrics stores the whole run_log in __js_run_log)
+    var runLog = d.run_log && typeof d.run_log === 'object'
+      ? Object.assign({}, d.run_log, { panel_timing: { timing_schema_version: TIMING_SCHEMA_VERSION, run_completed_at: new Date().toISOString() } })
+      : d.run_log;
+    sendToParent({ type: 'run_complete', trial_id: unity.pid, run_log: runLog });
     setLocked(true);
     setStatus(d.run_log && d.run_log.run_status === 'aborted'
       ? 'The run was stopped. You can continue.'
@@ -2829,13 +2888,15 @@
     var miss = missingFields(), text = '';
     if (editable()) {
       if ($('submit-btn').disabled && !slots.length) text = 'Add at least one action to submit.';
-      else if ($('submit-btn').disabled && miss.length) text = 'To submit, complete the missing selection: ' + missingText(miss[0]) + '.';
-      else if (miss.length) text = missingText(miss[0]) + (miss.length > 1 ? ' (and ' + (miss.length - 1) + ' more)' : '') + '. You can complete it or submit as it is.';
+      else if (miss.length) text = 'Please fill in every blank before submitting. ' + missingText(miss[0]) + (miss.length > 1 ? ' (and ' + (miss.length - 1) + ' more)' : '') + '.';
       else if (!slots.length) text = 'Your prediction is empty. Add the actions you expect, or submit an empty prediction.';
       else text = 'Your prediction has ' + slots.length + (slots.length === 1 ? ' action' : ' actions') + '. A short prediction is fine.';
     }
     note.textContent = text;
     note.classList.toggle('warn', !!miss.length && editable());
+    document.querySelectorAll('#timeline .step-row').forEach(function (row, i) {
+      row.classList.toggle('missing', editable() && miss.some(function (m) { return m.index === i; }));
+    });
   }
 
   function isItemComplete(item) {
@@ -2960,7 +3021,7 @@
   }
 
   function updateSubmit() {
-    $('submit-btn').disabled = !editable() || (plantPractice && !isComplete()) || (tutorialMode && config.requireComplete && !isComplete());
+    $('submit-btn').disabled = !editable() || missingFields().length > 0 || (plantPractice && !isComplete()) || (tutorialMode && config.requireComplete && !isComplete());
     updateSubmitNote();
     $('clear-prediction').disabled = !editable() || !slots.length;
     $('restore-previous').disabled = !editable();
