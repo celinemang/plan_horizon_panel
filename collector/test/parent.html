@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Collector test parent (stands in for the Qualtrics page)</title>
+<style>html,body{margin:0;height:100%}iframe{border:0;width:100%;height:100%}</style></head>
+<body>
+<iframe id="panel" allow="autoplay"></iframe>
+<script>
+  // Local test only. Loads the panel like the survey does and keeps every message the panel sends to "Qualtrics",
+  // so the test can compare them with what reached the collector. study_log events are acknowledged like the snippet does.
+  var q = new URLSearchParams(location.search);
+  window.__parent = [];
+  window.addEventListener('message', function (e) {
+    if (e.origin !== location.origin) return;
+    var d = e.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'study_log') {
+      e.source.postMessage({ type: 'study_log_ack', event_ids: d.events.map(function (x) { return x.event_id; }) }, e.origin);
+      return;
+    }
+    window.__parent.push(JSON.parse(JSON.stringify(d)));
+  });
+  var p = new URLSearchParams({ pid: q.get('pid'), drones: q.get('drones'), variant: q.get('variant'), scene: q.get('scene') || '1',
+    layout: q.get('layout') || '7', response_id: q.get('response_id'), practice_done: '1' });
+  document.getElementById('panel').src = '/index.html?' + p.toString();
+</script>
+</body>
+</html>

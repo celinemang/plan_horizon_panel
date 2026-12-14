@@ -10,5 +10,6 @@
   "unityUrl": "unity/index.html",
   "inputMode": "board",
   "carryOverPlan": false,
-  "pickInUnity": true
+  "pickInUnity": true,
+  "collectorUrl": "https://script.google.com/macros/s/AKfycbwzkccUwdIqFzMXdEVL-73eoSpZaVp0Cl8vI91OokpVsvc970WumU6syBUmQJM6jCwvEQ/exec"
 }

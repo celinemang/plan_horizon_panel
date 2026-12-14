@@ -26,6 +26,10 @@
   var checkpointSubmissions = {};
   var ready = false;
   var studyLog = null;
+  // Batch collector (js/collector.js, collector/README.md): off unless config.collectorUrl is set
+  var collector = null;
+  var collected = { timeline: [], ready: null, cp1: null, cp2: null, cp3: null, run_complete: null, unity_error: null };
+  var APP_VERSION = ((document.currentScript && /[?&]v=([^&]+)/.exec(document.currentScript.src)) || [])[1] || '';
   var allVerbs = [];     // vocab.verbs before the "enabled" filter: used to label the robot's done steps
   // Undo/Redo: JSON snapshots of `slots`. Reset at every checkpoint, so Undo never goes back past the carried-over plan.
   var history = { past: [], future: [], current: '[]' };
@@ -258,6 +262,7 @@
         hideSceneNext();
         if (studyLog) studyLog.record('scene_next', { label: btn.textContent });
         if (f) f();
+        if (unity && unity.cp) collect('next_click');
       });
       $('next-confirm-back').addEventListener('click', function () { closeNextConfirm(true); });
       $('next-confirm-yes').addEventListener('click', function () {
@@ -266,6 +271,7 @@
         hideSceneNext();
         if (studyLog) studyLog.record('scene_next', { label: btn.textContent });
         if (f) f();
+        if (unity && unity.cp) collect('next_click');
       });
       $('next-confirm').addEventListener('keydown', function (e) { if (e.key === 'Escape') closeNextConfirm(true); });
     }
@@ -1194,6 +1200,7 @@
   // targetOrigin은 config에서만 읽는다. "*"는 devMode에서만 허용.
   function sendToParent(msg) {
     if (tutorialMode) msg.phase = 'tutorial';
+    noteCollected(msg);
     var target = config.targetOrigin;
     var parentOrigin = location.ancestorOrigins && location.ancestorOrigins[0];
     if (!parentOrigin && document.referrer) parentOrigin = new URL(document.referrer).origin;
@@ -1207,6 +1214,44 @@
       return;
     }
     window.parent.postMessage(msg, target);
+  }
+
+  // ---------- Batch collector: the same messages Qualtrics gets, sent to the collection server at Start/Next, Submit and the end ----------
+  // Qualtrics keeps them only after its own Next at the end of the page; these batches survive a participant who leaves earlier.
+
+  function noteCollected(msg) {
+    if (!collector || !msg) return;
+    try { msg = JSON.parse(JSON.stringify(msg)); } catch (e) { return; }   // as it was at sending time (metrics keeps changing)
+    if (msg.type === 'unity_ready') collected.ready = msg;
+    else if (msg.type === 'response_submitted' && /^cp[1-3]$/.test(msg.checkpoint_id)) collected[msg.checkpoint_id] = msg;
+    else if (msg.type === 'run_complete') collected.run_complete = msg;
+    else if (msg.type === 'unity_error') collected.unity_error = msg;
+  }
+
+  function collect(trigger) {
+    if (!collector) return;
+    try {
+      var cp = unity && unity.cp ? 'cp' + unity.cp.index : '';
+      collected.timeline.push({ trigger: trigger, checkpoint_id: cp, utc: new Date().toISOString() });
+      collector.send(trigger, cp, JSON.parse(JSON.stringify(collected)));
+    } catch (e) { console.warn('collector: batch not sent', e); }
+  }
+
+  function startCollector(q, pid, variant, drones, scene) {
+    if (!config.collectorUrl || tutorialMode || !window.HriCollector) return;
+    try {
+      var store;
+      try { store = window.localStorage; store.getItem('x'); }
+      catch (e) { var mem = {}; store = { getItem: function (k) { return mem[k] || null; }, setItem: function (k, v) { mem[k] = String(v); } }; }
+      collector = window.HriCollector.createCollector({
+        url: config.collectorUrl, storage: store, fetch: window.fetch.bind(window),
+        beacon: navigator.sendBeacon ? navigator.sendBeacon.bind(navigator) : null,
+        ids: { response_id: q.get('response_id') || '', pid: pid, variant: variant, drones: drones, scene: scene || '',
+          layout: q.get('layout') || '', panel_version: APP_VERSION }
+      });
+      window.collector = collector;   // researcher-only console check: collector.stats, collector.pending()
+      window.addEventListener('pagehide', function () { collect('pagehide'); collector.pagehide(); });
+    } catch (e) { collector = null; console.warn('collector off', e); }
   }
 
   function postToUnity(msg) {
@@ -1302,6 +1347,7 @@
         drone_count: unity.drone_count,
         unity: unity.cp
       });
+      collect('submit');
       postToUnity({ source: 'hri_qualtrics', type: 'resume', pid: unity.pid, index: unity.cp.index,
         submitted_utc: submittedUtc });
       setLocked(true);
@@ -1450,6 +1496,7 @@
       plan_sha256: d.plan_sha256,
       plan_step_count: d.plan_step_count
     });
+    collect('ready');
     // every main-study path (incl. a reload with practice_done, or no practice at all) sees the robot's goal as it starts
     setStatus(tutorialMode ? 'Watch the robot...' : ROBOT_TASK + ' Watch the robot...');
     replayRecording(true);
@@ -1675,6 +1722,7 @@
       ? Object.assign({}, d.run_log, { panel_timing: { timing_schema_version: TIMING_SCHEMA_VERSION, run_completed_at: new Date().toISOString() } })
       : d.run_log;
     sendToParent({ type: 'run_complete', trial_id: unity.pid, run_log: runLog });
+    collect('run_complete');
     setLocked(true);
     setStatus(d.run_log && d.run_log.run_status === 'aborted'
       ? 'The run was stopped. You can continue.'
@@ -1685,6 +1733,7 @@
   function onUnityError(message) {
     replayRecording(false);
     sendToParent({ type: 'unity_error', trial_id: unity.pid, message: message });
+    collect('unity_error');
     setLocked(true);
     setStatus('Something went wrong: ' + message, true);
   }
@@ -1733,6 +1782,7 @@
       lastIndex: 0,
       cp: null
     };
+    startCollector(q, pid, variant, drones, scene);
     setStatus('Loading the simulation...');
   }
 
