@@ -1006,7 +1006,9 @@
     // task popup -> drones / condition popup (two in a row at most) -> tour of the areas -> practice 1 popup -> the pointer
     setLocked(true);
     var drones = assignedDrones();
-    practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next', skipTutorial: true });
+    // "Skip tutorial" link on this first popup is turned OFF for now. To bring it back, put `skipTutorial: true` back into the
+    // options below (the link in index.html, its CSS and skipTutorialPractice() are all still in place).
+    practiceMessage(TUTORIAL_TASK, { blocks: TUTORIAL_TASK_BLOCKS, title: 'Your Task (practice)', flow: true, ok: 'Next' /* , skipTutorial: true */ });
     if (drones) practiceMessage(DRONE_TEXT, { title: 'Drones', ok: 'Next', demo: true, then: function () { startTour(); }, blocks: DRONE_BLOCKS.concat([
       { p: '*Example above:* 3 drones are the robot\u2019s next 3 visits. Two fly to the same table and become one marker \u00d72.' }]) });
     else practiceMessage(NO_DRONE_TEXT, { blocks: NO_DRONE_BLOCKS, title: 'Your condition', ok: 'Next', then: function () { startTour(); } });
