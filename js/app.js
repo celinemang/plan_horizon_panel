@@ -2826,7 +2826,6 @@
     });
   }
 
-  var verbBarEl = null;   // the "+ Add step" chips: kept as the LAST item of the card list (re-attached after every render)
   function renderVerbBar() {
     var bar = document.createElement('div');
     bar.id = 'verb-bar';
@@ -2850,8 +2849,8 @@
       });
       bar.appendChild(b);
     });
-    // The chips live INSIDE the card list, right under the last card (where a new card appears): adding cards pushes them down.
-    // #plan-box = dashed box: note + the card list (#timeline, scrolls; its last child is the chips).
+    // The chips sit at the top of the plan box, above the card list, and never move (new cards are added at the end of the list).
+    // #plan-box = dashed box: note + callout + chips + the card list (#timeline, scrolls).
     var box = document.createElement('div');
     box.id = 'plan-box';
     $('timeline-area').insertBefore(box, $('timeline'));
@@ -2861,9 +2860,8 @@
     planNote.textContent = 'Your guesses about the robot\u2019s future actions (they do not control the robot).';
     box.appendChild(planNote);
     box.appendChild(allActionsCallout(true));
+    box.appendChild(bar);
     box.appendChild($('timeline'));
-    verbBarEl = bar;
-    $('timeline').appendChild(bar);
   }
 
   // ---------- 화면: places 모드 (이미지 타일 그리드) ----------
@@ -2985,7 +2983,6 @@
       slot.addEventListener('drop', function (e) { onDrop(i, e); });
       tl.appendChild(slot);
     });
-    if (verbBarEl) tl.appendChild(verbBarEl);   // chips right under the last card
     if (!slots.length && inputMode !== 'board') {
       var hint = document.createElement('div');
       hint.className = 'timeline-hint';
