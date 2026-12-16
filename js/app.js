@@ -1277,8 +1277,18 @@
     if (!editable() || confirmOpen || $('submit-btn').disabled) return;
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     confirmOpen = true;
-    var n = slots.length, miss = missingFields();
-    $('confirm-count').textContent = n === 0 ? 'Your prediction is empty. Submit without any predicted actions?' : 'Your prediction has ' + n + (n === 1 ? ' step.' : ' steps.');
+    var n = slots.length, miss = missingFields(), empty = n === 0, restore = empty && canRestorePrevious();
+    // Empty prediction: it cannot be submitted. From checkpoint 2 on, point to Restore Previous Prediction (also offered here).
+    $('confirm').classList.toggle('empty', empty);
+    $('confirm-title').textContent = empty ? 'Your prediction is empty' : 'Submit this prediction?';
+    $('confirm-text').textContent = empty ? 'You need at least one action to submit.' : 'You cannot change it afterwards.';
+    $('confirm-count').textContent = !empty ? 'Your prediction has ' + n + (n === 1 ? ' step.' : ' steps.')
+      : restore ? 'Press Restore Previous Prediction to bring back the prediction you submitted last time, then update it.'
+      : 'Add the actions you think the robot will perform, then submit.';
+    $('confirm-yes').hidden = empty;
+    $('confirm-restore').hidden = !restore;
+    $('confirm-back').textContent = empty ? 'Go back' : 'Go back and edit';
+    if (studyLog && empty) studyLog.record('submit_empty_blocked', { restore_offered: restore });
     document.querySelectorAll('#timeline .step-row').forEach(function (row, i) {
       row.classList.toggle('missing', miss.some(function (m) { return m.index === i; }));
     });
@@ -1303,8 +1313,13 @@
     }
   }
 
+  // checkpoint 2 and 3: the Restore Previous Prediction button is shown and there is a submitted prediction to bring back
+  function canRestorePrevious() {
+    return !$('restore-previous').hidden && !!(metrics && metrics.previous_prediction && metrics.previous_prediction.length);
+  }
+
   function confirmSubmit() {
-    if (!confirmOpen) return;
+    if (!confirmOpen || !slots.length) return;
     closeConfirm(false);
     var wasSubmitted = submitted;
     submit();
@@ -1312,7 +1327,7 @@
   }
 
   function submit() {
-    if (!editable() || practiceFreePlay) return;
+    if (!editable() || practiceFreePlay || !slots.length) return;   // never submit an empty prediction
     if (coach && !coach.allowSubmit()) { coach.nudge(); return; }
     if (plantPractice) { finishPracticePlan(); return; }
     var submittedUtc = new Date().toISOString();
@@ -2937,9 +2952,8 @@
     if (!note) return;
     var miss = missingFields(), text = '';
     if (editable()) {
-      if ($('submit-btn').disabled && !slots.length) text = 'Add at least one action to submit.';
+      if (!slots.length) text = canRestorePrevious() ? 'Your prediction is empty. Press Restore Previous Prediction to bring back your last prediction, then update it.' : 'Add at least one action to submit.';
       else if (miss.length) text = 'Please fill in every blank before submitting. ' + missingText(miss[0]) + (miss.length > 1 ? ' (and ' + (miss.length - 1) + ' more)' : '') + '.';
-      else if (!slots.length) text = 'Your prediction is empty. Add the actions you expect, or submit an empty prediction.';
       else text = 'Your prediction has ' + slots.length + (slots.length === 1 ? ' action' : ' actions') + '. A short prediction is fine.';
     }
     note.textContent = text;
@@ -3070,6 +3084,7 @@
   }
 
   function updateSubmit() {
+    // An empty prediction cannot be submitted: Submit stays clickable and opens a dialog that says what to do (openConfirm).
     $('submit-btn').disabled = !editable() || missingFields().length > 0 || (plantPractice && !isComplete()) || (tutorialMode && config.requireComplete && !isComplete());
     updateSubmitNote();
     $('clear-prediction').disabled = !editable() || !slots.length;
@@ -3153,6 +3168,11 @@
     $('help-backdrop').addEventListener('click', closeHelp);
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('help-pop').hidden) closeHelp(); });
     $('confirm-yes').addEventListener('click', confirmSubmit);
+    $('confirm-restore').addEventListener('click', function () {
+      closeConfirm(false);
+      replacePrediction(metrics.previous_prediction || [], 'restore_previous_count');
+      if (studyLog) studyLog.record('submit_empty_restore', {});
+    });
     $('confirm-back').addEventListener('click', function () { closeConfirm(true); });
     $('undo-btn').addEventListener('click', undo);
     $('redo-btn').addEventListener('click', redo);
@@ -3161,7 +3181,7 @@
       if (confirmOpen) {
         if (e.key === 'Escape') { e.preventDefault(); closeConfirm(true); }
         else if (e.key === 'Tab') {   // keep focus inside the dialog
-          var a = $('confirm-back'), b = $('confirm-yes');
+          var a = $('confirm-back'), b = !$('confirm-yes').hidden ? $('confirm-yes') : !$('confirm-restore').hidden ? $('confirm-restore') : a;
           e.preventDefault();
           (document.activeElement === a ? b : a).focus();
         }
